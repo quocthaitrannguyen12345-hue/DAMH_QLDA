@@ -9,16 +9,9 @@ dist/
 .env.development
 .env.production
 .env.*.local
-.envrc
 
 # PHP
 vendor/
-
-# Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
 
 # Logs
 *.log

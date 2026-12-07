@@ -1,0 +1,612 @@
+import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import { useNavigate, Link } from "react-router-dom";
+import api from "../../../API/api";
+import Pagination2 from "../../../components/Pagination2";
+import Notification from "../../../components/Notification";
+
+const YOGA_CLASS_TEMPLATES = [
+  {
+    id: 1,
+    name: "Hatha Yoga",
+    tagline: "Nền tảng vững, dáng dẻo dai",
+    trainer: "HLV Linh Nguyễn",
+    time: "06:00 – 07:00 • 60 phút",
+    schedule: "Thứ 2 - 4 - 6",
+    level: "Cơ bản",
+    image: "/images/about-page/about-intro-1.jpg",
+    defaultAddress: "Phòng Studio 1 - Tầng 2, THREEYOGA Center",
+    defaultEquipments: [
+      { item_id: 1, item_name: "Thảm Yoga định tuyến cao cấp", quantity: 20 },
+      { item_id: 2, item_name: "Gạch tập Yoga (Yoga Block)", quantity: 40 },
+      { item_id: 3, item_name: "Dây kháng lực & Dây kéo giãn", quantity: 20 },
+    ],
+  },
+  {
+    id: 2,
+    name: "Vinyasa Yoga",
+    tagline: "Kết nối chuyển động & hơi thở",
+    trainer: "HLV Minh Anh",
+    time: "18:00 – 19:00 • 60 phút",
+    schedule: "Thứ 3 - 5 - 7",
+    level: "Trung cấp",
+    image: "/images/about-page/mission-vision-1.jpg",
+    defaultAddress: "Phòng Studio 2 - Tầng 3, THREEYOGA Center",
+    defaultEquipments: [
+      { item_id: 1, item_name: "Thảm Yoga chống trượt", quantity: 25 },
+      { item_id: 2, item_name: "Vòng tập Yoga (Yoga Wheel)", quantity: 15 },
+    ],
+  },
+  {
+    id: 3,
+    name: "Yoga bay",
+    tagline: "Thử thách mới, năng lượng mới",
+    trainer: "HLV Thảo Trần",
+    time: "17:30 – 18:30 • 60 phút",
+    schedule: "Thứ 2 - 4 - 6",
+    level: "Nâng cao",
+    image: "/images/about-page/history-2.jpg",
+    defaultAddress: "Phòng Aerial Studio - Tầng 4, THREEYOGA Center",
+    defaultEquipments: [
+      { item_id: 1, item_name: "Võng lụa Aerial Yoga tiêu chuẩn", quantity: 16 },
+      { item_id: 2, item_name: "Thảm lót an toàn dưới sàn", quantity: 16 },
+    ],
+  },
+  {
+    id: 4,
+    name: "Yin Yoga",
+    tagline: "Phục hồi sâu, thư giãn thân tâm",
+    trainer: "HLV Mai Phương",
+    time: "19:30 – 20:30 • 60 phút",
+    schedule: "Hàng ngày",
+    level: "Mọi cấp độ",
+    image: "/images/about-page/mission-vision-3.jpg",
+    defaultAddress: "Phòng Zen Studio - Tầng 2, THREEYOGA Center",
+    defaultEquipments: [
+      { item_id: 1, item_name: "Gối ôm phục hồi (Yoga Bolster)", quantity: 20 },
+      { item_id: 2, item_name: "Chăn mỏng & Đệm thiền", quantity: 20 },
+      { item_id: 3, item_name: "Chuông xoay thư giãn trị liệu", quantity: 2 },
+    ],
+  },
+];
+
+export default function ClassPage() {
+  const user = useSelector((state) => state.auth.user);
+  const navigate = useNavigate();
+
+  const [classesList, setClassesList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState(null);
+  const [notification, setNotification] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedScheduleFilter, setSelectedScheduleFilter] = useState("all");
+  const [activeService, setActiveService] = useState(null);
+
+  const [confirmationModal, setConfirmationModal] = useState({
+    open: false,
+    roomId: "",
+    roomName: "",
+    trainer: "",
+    time: "",
+    schedule: "",
+    code: "",
+  });
+
+  const itemsPerPage = 4;
+
+  // Fetch rooms from backend RoomController.php (like DACS UserRoom) and merge with THREEYOGA class metadata
+  useEffect(() => {
+    const fetchClassesAndRooms = async () => {
+      try {
+        const token = localStorage.getItem("authToken") || "temp-token";
+        const response = await api.get("RoomController.php", {
+          params: { action: "getAll" },
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        const dbRooms = response.data?.success ? response.data.rooms || [] : [];
+
+        // Map DB rooms onto THREEYOGA classes so QR confirmation uses real DB room_id when available
+        const merged = YOGA_CLASS_TEMPLATES.map((tpl, idx) => {
+          const matchedRoom = dbRooms[idx] || null;
+          return {
+            id: matchedRoom ? Number(matchedRoom.id) : tpl.id,
+            name: tpl.name,
+            roomDbName: matchedRoom?.name ? `${tpl.name} (${matchedRoom.name})` : tpl.name,
+            tagline: tpl.tagline,
+            trainer: tpl.trainer,
+            time: tpl.time,
+            schedule: tpl.schedule,
+            level: tpl.level,
+            image: tpl.image,
+            description: matchedRoom?.description || tpl.defaultAddress,
+            equipments:
+              matchedRoom?.equipments && matchedRoom.equipments.length > 0
+                ? matchedRoom.equipments
+                : tpl.defaultEquipments,
+          };
+        });
+
+        // If DB has extra rooms beyond 4, append them as additional practice classes/rooms
+        if (dbRooms.length > YOGA_CLASS_TEMPLATES.length) {
+          dbRooms.slice(YOGA_CLASS_TEMPLATES.length).forEach((extraRoom, i) => {
+            merged.push({
+              id: Number(extraRoom.id),
+              name: extraRoom.name,
+              roomDbName: extraRoom.name,
+              tagline: "Không gian tập luyện & phục hồi chuẩn THREEYOGA",
+              trainer: "HLV Trực Phòng",
+              time: "06:00 – 21:00 • Tự do",
+              schedule: "Hàng ngày",
+              level: "Mọi cấp độ",
+              image:
+                YOGA_CLASS_TEMPLATES[i % YOGA_CLASS_TEMPLATES.length].image,
+              description: extraRoom.description || "Chi nhánh THREEYOGA TP.HCM",
+              equipments: extraRoom.equipments || [],
+            });
+          });
+        }
+
+        setClassesList(merged);
+      } catch {
+        // Fallback to templates if backend is offline
+        setClassesList(
+          YOGA_CLASS_TEMPLATES.map((tpl) => ({
+            ...tpl,
+            roomDbName: tpl.name,
+            description: tpl.defaultAddress,
+            equipments: tpl.defaultEquipments,
+          }))
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchClassesAndRooms();
+  }, []);
+
+  // Fetch user's active membership package
+  useEffect(() => {
+    if (!user?.id) {
+      setActiveService(null);
+      return;
+    }
+    api
+      .get("ServiceController.php", {
+        params: { action: "getUserService", userId: user.id },
+      })
+      .then((res) => {
+        if (res.data?.success && res.data.service) {
+          setActiveService(res.data.service);
+        } else {
+          setActiveService(null);
+        }
+      })
+      .catch(() => setActiveService(null));
+  }, [user?.id]);
+
+  const toggleExpand = (id) => {
+    setExpandedId((prev) => (prev === id ? null : id));
+  };
+
+  // Same QR code generator format as DACS UserRoom
+  const generateMemberCode = (roomId) => {
+    const timePart = Date.now().toString().slice(-6);
+    const randomPart = Math.floor(1000 + Math.random() * 9000);
+    return `MEM-${roomId}-${timePart}-${randomPart}`;
+  };
+
+  const handleRegisterClass = (cls) => {
+    if (!user) {
+      setNotification({
+        message: "Vui lòng đăng nhập tài khoản hội viên để đăng ký lớp học!",
+        type: "error",
+      });
+      setTimeout(() => navigate("/login"), 1200);
+      return;
+    }
+
+    const code = generateMemberCode(cls.id);
+    const bookingRecord = {
+      id: cls.id,
+      name: cls.name,
+      roomDbName: cls.roomDbName,
+      trainer: cls.trainer,
+      time: cls.time,
+      schedule: cls.schedule,
+      description: cls.description,
+      code,
+      bookedAt: new Date().toISOString(),
+    };
+
+    // Save to localStorage so UserClass (/user/:username/class) shows booked classes & QR
+    try {
+      const storageKey = `threeyoga_bookings_${user.id}`;
+      const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      const updated = [
+        bookingRecord,
+        ...existing.filter((item) => item.id !== cls.id),
+      ];
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch {
+      // Ignore storage error
+    }
+
+    setConfirmationModal({
+      open: true,
+      roomId: cls.id,
+      roomName: cls.roomDbName,
+      trainer: cls.trainer,
+      time: cls.time,
+      schedule: cls.schedule,
+      code,
+    });
+  };
+
+  const closeConfirmationModal = () => {
+    setConfirmationModal({
+      open: false,
+      roomId: "",
+      roomName: "",
+      trainer: "",
+      time: "",
+      schedule: "",
+      code: "",
+    });
+  };
+
+  // Exact DACS QR Payload so Admin MemberConfirmationManagement camera scanner works seamlessly
+  const qrValue = confirmationModal.code
+    ? `MEMBER_CONFIRM|ROOM_ID=${confirmationModal.roomId || ""}|ROOM=${confirmationModal.roomName}|USER_ID=${user?.id || ""}|USER=${encodeURIComponent(user?.username || "")}|EMAIL=${encodeURIComponent(user?.email || "")}|CODE=${confirmationModal.code}`
+    : "";
+  const qrImageUrl = qrValue
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrValue)}`
+    : "";
+
+  const filteredClasses = classesList.filter((cls) => {
+    const keyword = searchTerm.trim().toLowerCase();
+    const matchKeyword =
+      !keyword ||
+      (cls.name || "").toLowerCase().includes(keyword) ||
+      (cls.trainer || "").toLowerCase().includes(keyword) ||
+      (cls.description || "").toLowerCase().includes(keyword);
+
+    const matchSchedule =
+      selectedScheduleFilter === "all" ||
+      (cls.schedule || "").toLowerCase().includes(selectedScheduleFilter);
+
+    return matchKeyword && matchSchedule;
+  });
+
+  const totalPages = Math.ceil(filteredClasses.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const currentClasses = filteredClasses.slice(
+    startIndex,
+    startIndex + itemsPerPage
+  );
+
+  useEffect(() => {
+    setCurrentPage(1);
+    setExpandedId(null);
+  }, [searchTerm, selectedScheduleFilter]);
+
+  return (
+    <div className="min-h-screen bg-[#FAF8FF] pb-20">
+      {/* QR Confirmation Modal (DACS standard) */}
+      {confirmationModal.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-purple-100 overflow-hidden">
+            <div className="px-6 py-5 bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#F59E0B] text-white">
+              <h3 className="text-lg font-black uppercase tracking-wide">
+                MÃ QR XÁC NHẬN ĐĂNG KÝ LỚP HỌC
+              </h3>
+              <p className="text-xs text-purple-100 mt-1">
+                Đưa mã QR này cho Admin tại quầy để quét và xác nhận vào lớp / phòng tập.
+              </p>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="bg-[#F6F3FF] rounded-2xl p-4 border border-purple-100 space-y-1">
+                <p className="text-xs font-bold text-[#7C3AED] uppercase">
+                  Thông tin lớp đăng ký
+                </p>
+                <p className="text-lg font-extrabold text-gray-900">
+                  {confirmationModal.roomName}
+                </p>
+                <p className="text-xs text-gray-600">
+                  {confirmationModal.trainer} • {confirmationModal.time} (
+                  {confirmationModal.schedule})
+                </p>
+                <p className="text-xs text-gray-500 pt-1">
+                  Mã xác nhận:{" "}
+                  <span className="font-mono font-bold text-gray-800">
+                    {confirmationModal.code}
+                  </span>
+                </p>
+              </div>
+
+              {qrImageUrl && (
+                <div className="flex justify-center">
+                  <img
+                    src={qrImageUrl}
+                    alt="QR xác nhận thành viên"
+                    className="w-56 h-56 rounded-2xl border border-purple-200 bg-white p-3 shadow-sm"
+                  />
+                </div>
+              )}
+
+              <p className="text-xs text-gray-500 text-center">
+                Lớp học đã được lưu vào mục{" "}
+                <Link
+                  to="/user"
+                  className="text-[#7C3AED] font-bold hover:underline"
+                >
+                  Lịch đã đặt của tài khoản hội viên
+                </Link>
+                .
+              </p>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeConfirmationModal();
+                    navigate("/user");
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-[#F3EEFF] text-[#6D28D9] font-bold text-xs hover:bg-purple-100 transition cursor-pointer"
+                >
+                  Xem lịch của tôi
+                </button>
+                <button
+                  type="button"
+                  onClick={closeConfirmationModal}
+                  className="px-5 py-2.5 rounded-xl bg-[#7C3AED] text-white font-bold text-xs hover:bg-[#6D28D9] transition cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {notification && (
+        <Notification
+          message={notification.message}
+          type={notification.type}
+          onClose={() => setNotification(null)}
+        />
+      )}
+
+      {/* Hero Header */}
+      <section className="bg-gradient-to-b from-[#1E162B] to-[#2E1C44] text-white py-14 px-6">
+        <div className="max-w-7xl mx-auto text-center">
+          <span className="inline-block px-4 py-1 rounded-full bg-white/10 text-[#F59E0B] text-xs font-extrabold uppercase tracking-widest mb-3">
+            TẬP THEO PHONG CÁCH BẠN
+          </span>
+          <h1 className="text-3xl md:text-5xl font-black uppercase tracking-tight">
+            LỚP HỌC &amp; PHÒNG TẬP{" "}
+            <span className="text-[#8B5CF6]">THREE</span>
+            <span className="text-[#F59E0B]">YOGA</span>
+          </h1>
+          <p className="text-purple-200 text-sm md:text-base max-w-2xl mx-auto mt-3">
+            Đa dạng phong cách Yoga cùng HLV chuyên nghiệp. Chọn lớp phù hợp, xem
+            trang thiết bị phòng tập và nhận mã QR xác nhận tham gia lớp ngay lập tức.
+          </p>
+
+          {user && (
+            <div className="mt-6 inline-flex items-center gap-3 px-5 py-2.5 rounded-full bg-white/10 border border-white/15 text-xs">
+              <span>
+                Hội viên: <strong className="text-white">{user.username}</strong>
+              </span>
+              <span>•</span>
+              {activeService ? (
+                <span className="text-emerald-300 font-bold">
+                  ✓ Đang kích hoạt gói hội viên (Hạn: {activeService.end_date})
+                </span>
+              ) : (
+                <Link
+                  to="/service"
+                  className="text-[#F59E0B] font-bold hover:underline"
+                >
+                  Chưa có gói hội viên — Đăng ký gói ngay →
+                </Link>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-6 pt-10">
+        {/* Search and Filter Bar */}
+        <div className="bg-white rounded-2xl shadow-sm border border-purple-100 p-4 md:p-5 mb-8 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="w-full md:w-1/2">
+            <input
+              type="text"
+              placeholder="Tìm kiếm theo tên lớp Yoga, HLV hoặc địa chỉ phòng tập..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full px-4 py-3 text-sm border border-gray-200 rounded-xl focus:outline-none focus:border-[#7C3AED] bg-gray-50/70"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
+            {[
+              { key: "all", label: "Tất cả lịch" },
+              { key: "thứ 2", label: "Thứ 2 - 4 - 6" },
+              { key: "thứ 3", label: "Thứ 3 - 5 - 7" },
+              { key: "hàng ngày", label: "Hàng ngày" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setSelectedScheduleFilter(tab.key)}
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  selectedScheduleFilter === tab.key
+                    ? "bg-[#7C3AED] text-white shadow-md shadow-purple-500/20"
+                    : "bg-[#F3EEFF] text-[#6D28D9] hover:bg-purple-100"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Classes List */}
+        {loading ? (
+          <div className="py-16 text-center text-gray-500">
+            Đang tải danh sách lớp học và phòng tập...
+          </div>
+        ) : currentClasses.length === 0 ? (
+          <div className="py-16 text-center bg-white rounded-3xl border border-gray-100 text-gray-500">
+            Không tìm thấy lớp học hoặc phòng tập phù hợp với từ khóa.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {currentClasses.map((cls) => (
+              <div
+                key={cls.id}
+                className="bg-white rounded-3xl border border-purple-100/80 shadow-sm hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col"
+              >
+                <div className="flex flex-col sm:flex-row">
+                  {/* Image */}
+                  <div className="sm:w-48 h-48 sm:h-auto overflow-hidden bg-purple-50 shrink-0 relative">
+                    <img
+                      src={cls.image}
+                      alt={cls.name}
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#181224]/80 backdrop-blur-sm text-white text-[11px] font-bold">
+                      {cls.level}
+                    </span>
+                  </div>
+
+                  {/* Info */}
+                  <div className="p-6 flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xl font-black text-gray-900">
+                          {cls.name}
+                        </h3>
+                        <span className="px-3 py-1 rounded-full bg-[#F3EEFF] text-[#7C3AED] text-xs font-extrabold">
+                          {cls.schedule}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1 mb-3">
+                        {cls.tagline}
+                      </p>
+
+                      <div className="space-y-1.5 text-xs text-gray-600">
+                        <p>
+                          <strong className="text-gray-800">Huấn luyện viên:</strong>{" "}
+                          {cls.trainer}
+                        </p>
+                        <p>
+                          <strong className="text-gray-800">Khung giờ:</strong>{" "}
+                          {cls.time}
+                        </p>
+                        <p>
+                          <strong className="text-gray-800">Phòng tập:</strong>{" "}
+                          {cls.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Action buttons (DACS style: Đăng ký + Expandable Equipment list) */}
+                    <div className="flex items-center gap-2.5 mt-5 pt-4 border-t border-gray-100">
+                      <button
+                        type="button"
+                        onClick={() => handleRegisterClass(cls)}
+                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold shadow-md shadow-purple-500/20 transition-all cursor-pointer"
+                      >
+                        Đăng ký lớp →
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleExpand(cls.id)}
+                        className="px-3.5 py-2.5 rounded-xl bg-[#F3EEFF] hover:bg-purple-100 text-[#6D28D9] text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        title="Xem danh sách dụng cụ trong phòng tập"
+                      >
+                        <span>Dụng cụ</span>
+                        <span
+                          className={`inline-block transition-transform ${
+                            expandedId === cls.id ? "rotate-180" : ""
+                          }`}
+                        >
+                          ▼
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expandable Equipment Table from DACS UserRoom */}
+                {expandedId === cls.id && (
+                  <div className="border-t border-purple-100 p-5 bg-[#FAF8FF]">
+                    <h4 className="text-gray-900 text-xs font-extrabold uppercase tracking-wider mb-3">
+                      Danh sách dụng cụ &amp; thiết bị hỗ trợ tại lớp
+                    </h4>
+                    {cls.equipments?.length ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-purple-200 text-gray-600">
+                              <th className="py-2 px-3 text-left font-bold">
+                                Tên dụng cụ
+                              </th>
+                              <th className="py-2 px-3 text-center font-bold">
+                                Số lượng trang bị
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {cls.equipments.map((eq, i) => (
+                              <tr
+                                key={`${cls.id}-${eq.item_id || i}`}
+                                className="border-b border-purple-100/60"
+                              >
+                                <td className="py-2.5 px-3 text-gray-800 font-medium">
+                                  {eq.item_name}
+                                </td>
+                                <td className="py-2.5 px-3 text-center font-extrabold text-[#7C3AED]">
+                                  {eq.quantity}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-500">
+                        Phòng tập đã trang bị sẵn thảm tập tiêu chuẩn.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <div className="mt-8">
+            <Pagination2
+              currentPage={currentPage}
+              totalPages={totalPages}
+              onPageChange={(page) => {
+                setCurrentPage(page);
+                setExpandedId(null);
+              }}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
