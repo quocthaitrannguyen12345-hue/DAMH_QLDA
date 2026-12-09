@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { loginUserAsync } from "../../../../redux/authSlice";
+import api from "../../../../API/api";
 import Notification from "../../../../components/Notification";
 import {
   HiOutlineMail,
@@ -24,6 +25,47 @@ export default function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [notification, setNotification] = useState(null);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotForm, setForgotForm] = useState({
+    identifier: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [forgotLoading, setForgotLoading] = useState(false);
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setForgotLoading(true);
+    try {
+      const response = await api.post("AuthController.php", {
+        action: "forgotPassword",
+        identifier: forgotForm.identifier,
+        newPassword: forgotForm.newPassword,
+        confirmPassword: forgotForm.confirmPassword,
+      });
+
+      if (response.data?.success) {
+        setNotification({
+          message: response.data.message || "Đặt lại mật khẩu thành công!",
+          type: "success",
+        });
+        setForgotOpen(false);
+        setForgotForm({ identifier: "", newPassword: "", confirmPassword: "" });
+      } else {
+        setNotification({
+          message: response.data?.message || "Không thể đặt lại mật khẩu",
+          type: "error",
+        });
+      }
+    } catch (err) {
+      setNotification({
+        message: err.response?.data?.message || "Lỗi kết nối server",
+        type: "error",
+      });
+    } finally {
+      setForgotLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -230,13 +272,13 @@ export default function LoginPage() {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setNotification({
-                      message:
-                        "Vui lòng liên hệ hỗ trợ THREEYOGA (hello@threeyoga.vn) để cấp lại mật khẩu.",
-                      type: "info",
-                    })
-                  }
+                  onClick={() => {
+                    setForgotForm((prev) => ({
+                      ...prev,
+                      identifier: email || prev.identifier,
+                    }));
+                    setForgotOpen(true);
+                  }}
                   className="text-xs font-semibold text-[#7C3AED] hover:underline cursor-pointer"
                 >
                   Quên mật khẩu?
@@ -266,6 +308,89 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
+
+      {forgotOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
+            <h3 className="text-lg font-bold text-[#111827]">Khôi phục mật khẩu</h3>
+            <p className="text-xs text-[#6B7280] mt-1">
+              Nhập email hoặc tên đăng nhập của bạn để đặt lại mật khẩu mới.
+            </p>
+
+            <form onSubmit={handleForgotSubmit} className="mt-4 space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-[#374151] uppercase tracking-wider mb-1">
+                  Email / Tên đăng nhập
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={forgotForm.identifier}
+                  onChange={(e) =>
+                    setForgotForm((prev) => ({ ...prev, identifier: e.target.value }))
+                  }
+                  placeholder="vd: email@gmail.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] text-sm text-[#111827] focus:outline-none focus:border-[#7C3AED]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#374151] uppercase tracking-wider mb-1">
+                  Mật khẩu mới (tối thiểu 6 ký tự)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={forgotForm.newPassword}
+                  onChange={(e) =>
+                    setForgotForm((prev) => ({ ...prev, newPassword: e.target.value }))
+                  }
+                  placeholder="Nhập mật khẩu mới"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] text-sm text-[#111827] focus:outline-none focus:border-[#7C3AED]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-[#374151] uppercase tracking-wider mb-1">
+                  Xác nhận mật khẩu mới
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={forgotForm.confirmPassword}
+                  onChange={(e) =>
+                    setForgotForm((prev) => ({
+                      ...prev,
+                      confirmPassword: e.target.value,
+                    }))
+                  }
+                  placeholder="Nhập lại mật khẩu mới"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] text-sm text-[#111827] focus:outline-none focus:border-[#7C3AED]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={forgotLoading}
+                  className="px-5 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
+                >
+                  {forgotLoading ? "Đang lưu..." : "Đặt lại mật khẩu"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

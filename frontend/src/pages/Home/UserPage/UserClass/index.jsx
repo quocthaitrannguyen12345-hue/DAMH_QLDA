@@ -142,6 +142,31 @@ export default function UserClass() {
     fetchRooms();
   }, []);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    api
+      .get("ClassBookingController.php", {
+        params: { action: "getMyBookings", userId: user.id },
+      })
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data.bookings) && res.data.bookings.length > 0) {
+          const mapped = res.data.bookings.map((b) => ({
+            id: Number(b.room_id),
+            name: b.class_name,
+            roomDbName: b.class_name,
+            trainer: b.trainer || "HLV THREEYOGA",
+            time: b.time_slot || "06:00 – 07:00",
+            schedule: b.schedule || "Hàng tuần",
+            code: b.booking_code,
+          }));
+          saveBookings(mapped);
+        }
+      })
+      .catch(() => {
+        // Keep localStorage fallback
+      });
+  }, [user?.id]);
+
   const saveBookings = (nextList) => {
     setBookedClasses(nextList);
     try {
@@ -158,8 +183,28 @@ export default function UserClass() {
     return `MEM-${roomId}-${timePart}-${randomPart}`;
   };
 
-  const handleRegisterClass = (cls) => {
-    const code = generateMemberCode(cls.id);
+  const handleRegisterClass = async (cls) => {
+    let code = generateMemberCode(cls.id);
+    if (user?.id) {
+      try {
+        const res = await api.post("ClassBookingController.php", {
+          action: "register",
+          userId: user.id,
+          roomId: cls.id,
+          className: cls.roomDbName || cls.name,
+          trainer: cls.trainer,
+          schedule: cls.schedule,
+          timeSlot: cls.time,
+          bookingCode: code,
+        });
+        if (res.data?.bookingCode) {
+          code = res.data.bookingCode;
+        }
+      } catch {
+        // Fallback to localStorage
+      }
+    }
+
     const record = {
       id: cls.id,
       name: cls.name,
@@ -190,7 +235,18 @@ export default function UserClass() {
     });
   };
 
-  const handleCancelBooking = (id) => {
+  const handleCancelBooking = async (id) => {
+    if (user?.id) {
+      try {
+        await api.post("ClassBookingController.php", {
+          action: "cancel",
+          userId: user.id,
+          roomId: id,
+        });
+      } catch {
+        // Fallback to localStorage update
+      }
+    }
     saveBookings(bookedClasses.filter((b) => b.id !== id));
     setNotification({
       message: "Đã hủy lịch đăng ký lớp học.",

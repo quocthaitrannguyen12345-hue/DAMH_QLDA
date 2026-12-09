@@ -9,12 +9,13 @@ enableCORS();
 class RoomController {
     private $roomModel;
     private $conn;
-    private $uploadDir = 'D:/Website_Gym/frontend/public/uploads/rooms/';
+    private $uploadDir;
 
     public function __construct() {
         $database = new Database();
         $this->conn = $database->connect();
         $this->roomModel = new RoomModel($database);
+        $this->uploadDir = __DIR__ . '/../../../frontend/public/uploads/rooms/';
 
         if (!is_dir($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);

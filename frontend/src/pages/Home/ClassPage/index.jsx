@@ -198,7 +198,7 @@ export default function ClassPage() {
     return `MEM-${roomId}-${timePart}-${randomPart}`;
   };
 
-  const handleRegisterClass = (cls) => {
+  const handleRegisterClass = async (cls) => {
     if (!user) {
       setNotification({
         message: "Vui lòng đăng nhập tài khoản hội viên để đăng ký lớp học!",
@@ -208,7 +208,33 @@ export default function ClassPage() {
       return;
     }
 
-    const code = generateMemberCode(cls.id);
+    let code = generateMemberCode(cls.id);
+    try {
+      const res = await api.post("ClassBookingController.php", {
+        action: "register",
+        userId: user.id,
+        roomId: cls.id,
+        className: cls.roomDbName || cls.name,
+        trainer: cls.trainer,
+        schedule: cls.schedule,
+        timeSlot: cls.time,
+        bookingCode: code,
+      });
+
+      if (res.data?.bookingCode) {
+        code = res.data.bookingCode;
+      }
+
+      if (res.data?.alreadyRegistered) {
+        setNotification({
+          message: "Bạn đã đăng ký buổi học này rồi! Đang mở mã QR của bạn.",
+          type: "info",
+        });
+      }
+    } catch {
+      // Fallback to localStorage if backend is unreachable
+    }
+
     const bookingRecord = {
       id: cls.id,
       name: cls.name,
