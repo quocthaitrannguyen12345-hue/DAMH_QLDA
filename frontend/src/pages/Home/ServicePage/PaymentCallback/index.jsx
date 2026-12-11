@@ -1,16 +1,19 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../../../../API/api";
 
 export default function ServicePaymentCallback() {
   const location = useLocation();
   const navigate = useNavigate();
+  const handledRef = useRef(false);
   const [loading, setLoading]         = useState(true);
   const [message, setMessage]         = useState("Đang xác nhận đăng ký dịch vụ...");
   const [messageType, setMessageType] = useState("loading"); // loading | success | error | warning
 
   useEffect(() => {
-    let mounted = true;
+    if (handledRef.current) return;
+    handledRef.current = true;
+    const mounted = true;
 
     const handleCallback = async () => {
       try {
@@ -44,7 +47,12 @@ export default function ServicePaymentCallback() {
 
           if (mounted) {
             if (res.data?.success) {
-              setMessage("Đăng ký thành công! Gói dịch vụ của bạn đã được kích hoạt.");
+              const newEndDate = res.data?.service?.end_date;
+              setMessage(
+                newEndDate
+                  ? `Đăng ký / gia hạn thành công! Gói tập có hiệu lực đến ${newEndDate}.`
+                  : "Đăng ký thành công! Gói dịch vụ của bạn đã được kích hoạt."
+              );
               setMessageType("success");
             } else {
               setMessage("Thanh toán xong nhưng không thể kích hoạt gói. Vui lòng liên hệ hỗ trợ.");
@@ -73,7 +81,6 @@ export default function ServicePaymentCallback() {
     };
 
     handleCallback();
-    return () => { mounted = false; };
   }, [location, navigate]);
 
   // ─── Styles (inline, mirrors the order PaymentCallback) ───────────────────
