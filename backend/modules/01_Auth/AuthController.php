@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/mail_helper.php');
 require_once(__DIR__ . '/../../models/UserModel.php');
 
 enableCORS();
@@ -99,31 +100,28 @@ class AuthController {
     }
 
     private function envFlag($name) {
-        $value = getenv($name);
-        if ($value === false) {
-            $envFile = __DIR__ . '/../../.env';
-            if (is_readable($envFile)) {
-                foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-                    $line = trim($line);
-                    if ($line !== '' && $line[0] !== '#' && strpos($line, '=') !== false) {
-                        [$k, $v] = explode('=', $line, 2);
-                        if (trim($k) === $name) {
-                            $value = trim(trim($v), "\"'");
-                        }
-                    }
-                }
-            }
-        }
+        $value = strtolower(getBackendEnv($name, '0'));
         return $value === '1' || $value === 'true';
     }
 
-    // Gửi mã xác nhận qua email.
-    // Khi chạy local, đặt MAIL_DEBUG_LOG=1 trong backend/.env để ghi mã vào backend/logs/reset_mail.log
-    // (thư mục logs bị chặn truy cập từ web bằng .htaccess, file .log đã nằm trong .gitignore).
+    // Gửi mã xác nhận 6 số qua PHPMailer + Gmail SMTP (backend/config/mail_helper.php).
+    // Khi chạy local, đặt MAIL_DEBUG_LOG=1 trong backend/.env để ghi mã vào backend/logs/reset_mail.log.
     private function deliverResetCode($email, $code) {
-        $subject = 'THREEYOGA - Ma xac nhan dat lai mat khau';
-        $body = "Ma xac nhan cua ban la: {$code}\nMa co hieu luc trong 15 phut. Neu ban khong yeu cau, hay bo qua email nay.";
-        @mail($email, $subject, $body, 'From: no-reply@threeyoga.vn');
+        $subject = '[THREEYOGA] Mã xác nhận đặt lại mật khẩu';
+        $htmlBody = "
+            <div style=\"font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;\">
+                <h2 style=\"color: #7c3aed; margin-top: 0;\">THREEYOGA – Khôi phục mật khẩu</h2>
+                <p>Xin chào,</p>
+                <p>Mã xác nhận đặt lại mật khẩu của bạn là:</p>
+                <div style=\"font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #111827; background: #f3f4f6; padding: 14px 20px; text-align: center; border-radius: 8px; margin: 16px 0;\">
+                    {$code}
+                </div>
+                <p style=\"color: #4b5563; font-size: 14px;\">Mã có hiệu lực trong <strong>15 phút</strong>. Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.</p>
+            </div>
+        ";
+        $plainBody = "Ma xac nhan dat lai mat khau THREEYOGA cua ban la: {$code}\nMa co hieu luc trong 15 phut. Neu ban khong yeu cau, vui long bo qua email nay.";
+
+        sendSystemEmail($email, $subject, $htmlBody, $plainBody);
 
         if ($this->envFlag('MAIL_DEBUG_LOG')) {
             $dir = __DIR__ . '/../../logs';
