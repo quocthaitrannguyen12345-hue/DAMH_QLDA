@@ -13,7 +13,7 @@ export default function ServicePaymentCallback() {
   useEffect(() => {
     if (handledRef.current) return;
     handledRef.current = true;
-    let mounted = true;
+    const mounted = true;
 
     const handleCallback = async () => {
       try {
@@ -81,7 +81,6 @@ export default function ServicePaymentCallback() {
     };
 
     handleCallback();
-    return () => { mounted = false; };
   }, [location, navigate]);
 
   // ─── Styles (inline, mirrors the order PaymentCallback) ───────────────────
