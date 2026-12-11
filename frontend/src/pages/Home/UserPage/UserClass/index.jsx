@@ -200,6 +200,17 @@ export default function UserClass() {
         if (res.data?.bookingCode) {
           code = res.data.bookingCode;
         }
+        if (res.data?.alreadyRegistered) {
+          setNotification({
+            message: "Bạn đã đăng ký buổi học này rồi!",
+            type: "info",
+          });
+        } else if (res.data?.success) {
+          setNotification({
+            message: res.data.message || "Đăng ký buổi học thành công!",
+            type: "success",
+          });
+        }
       } catch {
         // Fallback to localStorage
       }

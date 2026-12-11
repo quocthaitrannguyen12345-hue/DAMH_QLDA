@@ -230,6 +230,13 @@ export default function ClassPage() {
           message: "Bạn đã đăng ký buổi học này rồi! Đang mở mã QR của bạn.",
           type: "info",
         });
+      } else if (res.data?.success) {
+        setNotification({
+          message:
+            res.data.message ||
+            "Đăng ký buổi học thành công!",
+          type: "success",
+        });
       }
     } catch {
       // Fallback to localStorage if backend is unreachable
