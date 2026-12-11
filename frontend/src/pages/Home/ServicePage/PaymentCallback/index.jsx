@@ -1,15 +1,18 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import api from "../../../../API/api";
 
 export default function ServicePaymentCallback() {
   const location = useLocation();
   const navigate = useNavigate();
+  const handledRef = useRef(false);
   const [loading, setLoading]         = useState(true);
   const [message, setMessage]         = useState("Đang xác nhận đăng ký dịch vụ...");
   const [messageType, setMessageType] = useState("loading"); // loading | success | error | warning
 
   useEffect(() => {
+    if (handledRef.current) return;
+    handledRef.current = true;
     let mounted = true;
 
     const handleCallback = async () => {
