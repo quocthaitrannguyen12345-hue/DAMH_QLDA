@@ -17,7 +17,6 @@ import ServicePage from "../pages/Home/ServicePage";
 import ClassPage from "../pages/Home/ClassPage";
 import NewsPage from "../pages/Home/NewsPage";
 import NewsDetail from "../pages/Home/NewsPage/NewsDetail";
-// import TEST from "../pages/Home/TEST";
 
 //trang sản phẩm cho người dùng
 import ProductPage from "../pages/Home/ProductPage";
@@ -173,11 +172,6 @@ const routes = [
                 path: "user/:username/ai",
                 element: RedirectToStandaloneAICoach,
             },
-            // {
-            //     path: "test",
-            //     element: TEST,
-            // },
-
         ],
     },
     {
