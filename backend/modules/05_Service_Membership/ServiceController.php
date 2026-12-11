@@ -209,7 +209,7 @@ function createActive() {
         return;
     }
 
-    if (!in_array($source, ['user_purchase', 'admin_grant'], true)) {
+    if (!in_array($source, ['user_purchase', 'admin_grant', 'counter_payment'], true)) {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => 'Nguồn giao dịch không hợp lệ']);
         return;

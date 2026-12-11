@@ -80,9 +80,11 @@ export default function SystemRevenue({
 					payment_method_label:
 						item?.payment_method === "direct"
 							? "Thanh toán trực tiếp"
-							: item?.payment_method === "momo"
-								? "Thanh toán Momo"
-								: item?.payment_method || "Khác",
+							: item?.payment_method === "tai_quay"
+								? "Thanh toán tại quầy (tai_quay)"
+								: item?.payment_method === "momo"
+									? "Thanh toán Momo"
+									: item?.payment_method || "Khác",
 					revenue: Number(item?.revenue) || 0,
 					order_count: Number(item?.order_count) || 0,
 				}))
@@ -312,9 +314,29 @@ export default function SystemRevenue({
 								<p className="text-2xl font-bold text-cyan-400 mt-1">{serviceRevenue?.transactionCount || 0}</p>
 							</div>
 							<div className="rounded-xl bg-slate-700/70 p-4">
-								<p className="text-white font-bold">Số giao dịch có doanh thu <p className="text-slate-400 text-sm font-normal">Số lần kích hoạt gói dịch vụ từ User trả phí</p></p>
-								<p className="text-2xl font-bold text-amber-400 mt-1">{serviceRevenueData.length}</p>
+								<p className="text-white font-bold">Số giao dịch có doanh thu <span className="block text-slate-400 text-sm font-normal">MoMo online &amp; Admin xác nhận thu tiền tại quầy (tai_quay)</span></p>
+								<p className="text-2xl font-bold text-amber-400 mt-1">{serviceRevenue?.transactionCount || 0}</p>
 							</div>
+							{Array.isArray(serviceRevenue?.byPaymentMethod) && serviceRevenue.byPaymentMethod.length > 0 && (
+								<div className="rounded-xl bg-slate-700/70 p-4">
+									<p className="text-white font-bold mb-2">Doanh thu dịch vụ theo phương thức</p>
+									<div className="space-y-2 text-sm">
+										{serviceRevenue.byPaymentMethod.map((m) => (
+											<div key={m.payment_method} className="flex items-center justify-between border-b border-slate-600/60 pb-1.5 last:border-0 last:pb-0">
+												<span className="text-slate-200">
+													{m.payment_method === "tai_quay"
+														? "💵 Thanh toán tại quầy (tai_quay)"
+														: m.payment_method === "momo"
+															? "📱 Thanh toán MoMo (momo)"
+															: m.payment_method}
+													<span className="text-slate-400 text-xs ml-2">({m.transaction_count} GD)</span>
+												</span>
+												<span className="font-bold text-emerald-400">{formatVnd(m.total_revenue)}</span>
+											</div>
+										))}
+									</div>
+								</div>
+							)}
 						</div>
 					</Panel>
 				</div>
