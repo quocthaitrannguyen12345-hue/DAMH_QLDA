@@ -23,6 +23,8 @@ class AuthController {
         switch ($action) {
             case 'forgotPassword':
                 return $this->forgotPassword($input);
+            case 'resetPassword':
+                return $this->resetPassword($input);
             case 'login':
             default:
                 return $this->login($input);
@@ -80,57 +82,156 @@ class AuthController {
         ], 200);
     }
 
-    // Đặt lại mật khẩu khi người dùng quên mật khẩu
+    private function ensureResetTable() {
+        $this->conn->exec("
+            CREATE TABLE IF NOT EXISTS password_resets (
+                id INT NOT NULL AUTO_INCREMENT,
+                account_id INT NOT NULL,
+                code_hash VARCHAR(255) NOT NULL,
+                attempts INT NOT NULL DEFAULT 0,
+                expires_at DATETIME NOT NULL,
+                used TINYINT(1) NOT NULL DEFAULT 0,
+                created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                KEY idx_pr_account (account_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        ");
+    }
+
+    private function envFlag($name) {
+        $value = getenv($name);
+        if ($value === false) {
+            $envFile = __DIR__ . '/../../.env';
+            if (is_readable($envFile)) {
+                foreach (file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+                    $line = trim($line);
+                    if ($line !== '' && $line[0] !== '#' && strpos($line, '=') !== false) {
+                        [$k, $v] = explode('=', $line, 2);
+                        if (trim($k) === $name) {
+                            $value = trim(trim($v), "\"'");
+                        }
+                    }
+                }
+            }
+        }
+        return $value === '1' || $value === 'true';
+    }
+
+    // Gửi mã xác nhận qua email.
+    // Khi chạy local, đặt MAIL_DEBUG_LOG=1 trong backend/.env để ghi mã vào backend/logs/reset_mail.log
+    // (thư mục logs bị chặn truy cập từ web bằng .htaccess, file .log đã nằm trong .gitignore).
+    private function deliverResetCode($email, $code) {
+        $subject = 'THREEYOGA - Ma xac nhan dat lai mat khau';
+        $body = "Ma xac nhan cua ban la: {$code}\nMa co hieu luc trong 15 phut. Neu ban khong yeu cau, hay bo qua email nay.";
+        @mail($email, $subject, $body, 'From: no-reply@threeyoga.vn');
+
+        if ($this->envFlag('MAIL_DEBUG_LOG')) {
+            $dir = __DIR__ . '/../../logs';
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            if (!file_exists($dir . '/.htaccess')) {
+                @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n");
+            }
+            @file_put_contents($dir . '/reset_mail.log', date('c') . " | {$email} | {$code}\n", FILE_APPEND);
+        }
+    }
+    private function findAccount($identifier) {
+        $user = $this->userModel->findByEmail($identifier);
+        if (!$user) {
+            $user = $this->userModel->findByUsername($identifier);
+        }
+        return $user;
+    }
+
+    // Bước 1: yêu cầu mã xác nhận. Luôn trả cùng một thông báo để không lộ email nào tồn tại.
     public function forgotPassword($input = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
-
         if ($input === null) {
             $input = getJsonInput();
         }
 
         $identifier = trim((string)($input['identifier'] ?? $input['email'] ?? ''));
-        $newPassword = trim((string)($input['newPassword'] ?? ''));
-        $confirmPassword = trim((string)($input['confirmPassword'] ?? ''));
-
-        if ($identifier === '' || $newPassword === '' || $confirmPassword === '') {
-            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập đầy đủ thông tin'], 400);
+        if ($identifier === '') {
+            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập email hoặc tên đăng nhập'], 400);
         }
 
+        $this->ensureResetTable();
+        $user = $this->findAccount($identifier);
+
+        if ($user) {
+            // Giới hạn: tối đa 3 yêu cầu trong 15 phút cho mỗi tài khoản
+            $cnt = $this->conn->prepare("SELECT COUNT(*) FROM password_resets WHERE account_id = :id AND created_at > (NOW() - INTERVAL 15 MINUTE)");
+            $cnt->execute([':id' => $user['id']]);
+            if ((int)$cnt->fetchColumn() < 3) {
+                // Vô hiệu các mã cũ chưa dùng của tài khoản này
+                $this->conn->prepare("UPDATE password_resets SET used = 1 WHERE account_id = :id AND used = 0")->execute([':id' => $user['id']]);
+                $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                $ins = $this->conn->prepare("INSERT INTO password_resets (account_id, code_hash, expires_at) VALUES (:id, :hash, (NOW() + INTERVAL 15 MINUTE))");
+                $ins->execute([':id' => $user['id'], ':hash' => password_hash($code, PASSWORD_DEFAULT)]);
+                $this->deliverResetCode($user['email'], $code);
+            }
+        }
+
+        sendJsonResponse([
+            'success' => true,
+            'message' => 'Nếu tài khoản tồn tại, mã xác nhận gồm 6 số đã được gửi tới email đăng ký. Mã có hiệu lực 15 phút.'
+        ], 200);
+    }
+
+    // Bước 2: nhập mã xác nhận + mật khẩu mới.
+    public function resetPassword($input = null) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+        if ($input === null) {
+            $input = getJsonInput();
+        }
+
+        $identifier = trim((string)($input['identifier'] ?? ''));
+        $code = trim((string)($input['code'] ?? ''));
+        $newPassword = trim((string)($input['newPassword'] ?? ''));
+        $confirmPassword = trim((string)($input['confirmPassword'] ?? ''));
+        $invalid = 'Mã xác nhận không đúng hoặc đã hết hạn';
+
+        if ($identifier === '' || $code === '' || $newPassword === '' || $confirmPassword === '') {
+            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập đầy đủ thông tin'], 400);
+        }
         if (strlen($newPassword) < 6) {
             sendJsonResponse(['success' => false, 'message' => 'Mật khẩu mới phải có ít nhất 6 ký tự'], 400);
         }
-
         if ($newPassword !== $confirmPassword) {
             sendJsonResponse(['success' => false, 'message' => 'Mật khẩu xác nhận không khớp'], 400);
         }
 
-        $user = $this->userModel->findByEmail($identifier);
+        $this->ensureResetTable();
+        $user = $this->findAccount($identifier);
         if (!$user) {
-            $user = $this->userModel->findByUsername($identifier);
+            sendJsonResponse(['success' => false, 'message' => $invalid], 400);
         }
 
-        if (!$user) {
-            sendJsonResponse(['success' => false, 'message' => 'Không tìm thấy tài khoản hoặc email này'], 404);
+        $stmt = $this->conn->prepare("SELECT id, code_hash, attempts FROM password_resets WHERE account_id = :id AND used = 0 AND expires_at > NOW() ORDER BY id DESC LIMIT 1");
+        $stmt->execute([':id' => $user['id']]);
+        $reset = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$reset || (int)$reset['attempts'] >= 5) {
+            sendJsonResponse(['success' => false, 'message' => $invalid], 400);
         }
 
-        $hashedPassword = password_hash($newPassword, PASSWORD_DEFAULT);
-        $stmt = $this->conn->prepare("UPDATE accounts SET password = :password WHERE id = :id");
-        $stmt->bindParam(':password', $hashedPassword);
-        $stmt->bindParam(':id', $user['id'], PDO::PARAM_INT);
-
-        if ($stmt->execute()) {
-            sendJsonResponse([
-                'success' => true,
-                'message' => 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.'
-            ], 200);
+        if (!password_verify($code, $reset['code_hash'])) {
+            $this->conn->prepare("UPDATE password_resets SET attempts = attempts + 1 WHERE id = :id")->execute([':id' => $reset['id']]);
+            sendJsonResponse(['success' => false, 'message' => $invalid], 400);
         }
 
-        sendJsonResponse(['success' => false, 'message' => 'Không thể cập nhật mật khẩu, vui lòng thử lại'], 500);
+        $upd = $this->conn->prepare("UPDATE accounts SET password = :password WHERE id = :id");
+        $upd->execute([':password' => password_hash($newPassword, PASSWORD_DEFAULT), ':id' => $user['id']]);
+        $this->conn->prepare("UPDATE password_resets SET used = 1 WHERE account_id = :id")->execute([':id' => $user['id']]);
+
+        sendJsonResponse(['success' => true, 'message' => 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.'], 200);
     }
 }
-
 $authController = new AuthController();
 $authController->handleRequest();
 ?>
