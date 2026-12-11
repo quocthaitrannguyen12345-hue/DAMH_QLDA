@@ -38,7 +38,6 @@ export default function UserPay({ isOpen, onClose, cartItems, userInfo, onPaymen
       const pendingId = sessionStorage.getItem("pendingMomoOrderId");
       
       if (pendingId) {
-        console.log("🗑️ UserPay component unmounting with pending order, cleaning up:", pendingId);
         // Use fetch with keepalive to ensure request completes even if page unloads
         api.post(
           "OrderController.php",
@@ -59,14 +58,12 @@ export default function UserPay({ isOpen, onClose, cartItems, userInfo, onPaymen
     const pendingId = sessionStorage.getItem("pendingMomoOrderId");
     
     if (pendingId) {
-      console.log("🗑️ User closed payment modal without completing, deleting order:", pendingId);
       try {
         await api.post(
           "OrderController.php",
           { orderId: parseInt(pendingId) },
           { params: { action: "delete" } }
         );
-        console.log("✅ Deleted pending order on modal close");
       } catch (err) {
         console.error("❌ Error deleting pending order on close:", err);
       }
@@ -128,13 +125,11 @@ export default function UserPay({ isOpen, onClose, cartItems, userInfo, onPaymen
 
       const data = response.data;
 
-      console.log("MoMo:", data);
 
       if (data.payUrl && data.orderId) {
         // Store orderId in sessionStorage only
         // This will be cleared when user completes payment in PaymentCallback
         sessionStorage.setItem("pendingMomoOrderId", data.orderId.toString());
-        console.log("🔗 Redirecting to MoMo with orderId:", data.orderId);
         window.location.href = data.payUrl;
         return;
       } else {

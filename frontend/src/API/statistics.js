@@ -1,6 +1,7 @@
 import api from './api';
 
-const STATS_BASE_URL = 'http://localhost/backend/controllers/StatisticsController.php';
+const backendHost = window.location.hostname || "localhost";
+const STATS_BASE_URL = `http://${backendHost}/backend/controllers/StatisticsController.php`;
 // const STATS_BASE_URL = 'https://threeyoga.vn/backend/controllers/StatisticsController.php';
 
 export const statisticsAPI = {

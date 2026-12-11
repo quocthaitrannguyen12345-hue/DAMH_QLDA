@@ -10,17 +10,13 @@ function App() {
 
   // Refresh user data từ server khi app load
   useEffect(() => {
-    console.log("App useEffect - user:", user);
     if (user && user.id) {
       const token = localStorage.getItem("authToken");
-      console.log("Token:", token);
       if (token) {
-        console.log("Dispatching fetchUserAsync for userId:", user.id);
         dispatch(fetchUserAsync({
           userId: user.id,
           token: token
         })).then(result => {
-          console.log("fetchUserAsync result:", result);
         });
       }
     }

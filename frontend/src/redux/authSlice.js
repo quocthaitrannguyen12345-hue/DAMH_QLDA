@@ -273,8 +273,6 @@ const authSlice = createSlice({
         state.updateError = action.payload;
       })
       .addCase(fetchUserAsync.fulfilled, (state, action) => {
-        console.log("fetchUserAsync.fulfilled - action.payload:", action.payload);
-        console.log("User from server:", action.payload.user);
         state.user = action.payload.user;
         localStorage.setItem("user", JSON.stringify(action.payload.user));
       })

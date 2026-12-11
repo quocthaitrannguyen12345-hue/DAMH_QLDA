@@ -73,7 +73,6 @@ export default function UserWishlist() {
 
       if (response.data.success) {
         const items = response.data.items || [];
-        console.log("Wishlist items:", items);
         setCartItems(items);
       } else {
         showNotification(response.data.message || "Lỗi khi tải giỏ hàng", "error");
