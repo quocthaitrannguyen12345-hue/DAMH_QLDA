@@ -26,31 +26,44 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [notification, setNotification] = useState(null);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState(1);
   const [forgotForm, setForgotForm] = useState({
     identifier: "",
+    code: "",
     newPassword: "",
     confirmPassword: "",
   });
   const [forgotLoading, setForgotLoading] = useState(false);
 
+  const closeForgot = () => {
+    setForgotOpen(false);
+    setForgotStep(1);
+    setForgotForm({ identifier: "", code: "", newPassword: "", confirmPassword: "" });
+  };
+
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setForgotLoading(true);
     try {
-      const response = await api.post("AuthController.php", {
-        action: "forgotPassword",
-        identifier: forgotForm.identifier,
-        newPassword: forgotForm.newPassword,
-        confirmPassword: forgotForm.confirmPassword,
-      });
+      const payload =
+        forgotStep === 1
+          ? { action: "forgotPassword", identifier: forgotForm.identifier }
+          : {
+              action: "resetPassword",
+              identifier: forgotForm.identifier,
+              code: forgotForm.code,
+              newPassword: forgotForm.newPassword,
+              confirmPassword: forgotForm.confirmPassword,
+            };
+      const response = await api.post("AuthController.php", payload);
 
       if (response.data?.success) {
-        setNotification({
-          message: response.data.message || "Đặt lại mật khẩu thành công!",
-          type: "success",
-        });
-        setForgotOpen(false);
-        setForgotForm({ identifier: "", newPassword: "", confirmPassword: "" });
+        setNotification({ message: response.data.message, type: "success" });
+        if (forgotStep === 1) {
+          setForgotStep(2);
+        } else {
+          closeForgot();
+        }
       } else {
         setNotification({
           message: response.data?.message || "Không thể đặt lại mật khẩu",
@@ -66,7 +79,6 @@ export default function LoginPage() {
       setForgotLoading(false);
     }
   };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -314,7 +326,7 @@ export default function LoginPage() {
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-gray-100">
             <h3 className="text-lg font-bold text-[#111827]">Khôi phục mật khẩu</h3>
             <p className="text-xs text-[#6B7280] mt-1">
-              Nhập email hoặc tên đăng nhập của bạn để đặt lại mật khẩu mới.
+              {forgotStep === 1 ? "Nhập email hoặc tên đăng nhập, hệ thống sẽ gửi mã xác nhận 6 số tới email đăng ký." : "Nhập mã xác nhận đã gửi tới email và đặt mật khẩu mới."}
             </p>
 
             <form onSubmit={handleForgotSubmit} className="mt-4 space-y-3.5">
@@ -325,6 +337,7 @@ export default function LoginPage() {
                 <input
                   type="text"
                   required
+                  readOnly={forgotStep === 2}
                   value={forgotForm.identifier}
                   onChange={(e) =>
                     setForgotForm((prev) => ({ ...prev, identifier: e.target.value }))
@@ -334,6 +347,25 @@ export default function LoginPage() {
                 />
               </div>
 
+              {forgotStep === 2 && (
+              <>
+              <div>
+                <label className="block text-[11px] font-bold text-[#374151] uppercase tracking-wider mb-1">
+                  Mã xác nhận (6 số)
+                </label>
+                <input
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={forgotForm.code}
+                  onChange={(e) =>
+                    setForgotForm((prev) => ({ ...prev, code: e.target.value.replace(/\D/g, "") }))
+                  }
+                  placeholder="Nhập mã 6 số"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] text-sm text-[#111827] focus:outline-none focus:border-[#7C3AED]"
+                />
+              </div>
               <div>
                 <label className="block text-[11px] font-bold text-[#374151] uppercase tracking-wider mb-1">
                   Mật khẩu mới (tối thiểu 6 ký tự)
@@ -371,10 +403,13 @@ export default function LoginPage() {
                 />
               </div>
 
+              </>
+              )}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setForgotOpen(false)}
+                  onClick={closeForgot}
                   className="px-4 py-2 rounded-xl border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 cursor-pointer"
                 >
                   Hủy
@@ -384,7 +419,7 @@ export default function LoginPage() {
                   disabled={forgotLoading}
                   className="px-5 py-2 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
                 >
-                  {forgotLoading ? "Đang lưu..." : "Đặt lại mật khẩu"}
+                  {forgotLoading ? "Đang xử lý..." : forgotStep === 1 ? "Gửi mã xác nhận" : "Đặt lại mật khẩu"}
                 </button>
               </div>
             </form>
