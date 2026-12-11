@@ -10,6 +10,7 @@ import UserAI from "./UserAI";
 import UserRoom from "./UserRoom";
 import UserClass from "./UserClass";
 import UserDashboard from "./UserDashboard";
+import UserPackage from "./UserPackage";
 import api from "../../../API/api";
 
 // Mức gói tối thiểu để mở tab (THREE AI hỗ trợ 24/7 cho mọi hội viên)
@@ -119,7 +120,7 @@ export default function UserPage() {
   // Tabs chỉ dành cho trang Tài khoản
   const [activeTab, setActiveTab] = useState(() => {
     const tabFromUrl = searchParams.get("tab");
-    if (tabFromUrl && ["info", "password"].includes(tabFromUrl)) {
+    if (tabFromUrl && ["info", "password", "package"].includes(tabFromUrl)) {
       return tabFromUrl;
     }
     return "info";
@@ -215,11 +216,25 @@ export default function UserPage() {
                   >
                     Đổi mật khẩu
                   </button>
+                  <button
+                    onClick={() => setActiveTab("package")}
+                    className={`px-6 py-3 font-medium transition border-b-2 ${
+                    activeTab === "package"
+                      ? "text-[#8B5CF6] border-[#8B5CF6]"
+                      : "text-gray-400 border-transparent hover:text-gray-300"
+                    }`}
+                  >
+                    Gói tập của tôi
+                  </button>
                 </div>
               )}
 
               {section === "account" && activeTab === "info" && (
                 <UserProfile user={user} onNotification={setNotification} />
+              )}
+
+              {section === "account" && activeTab === "package" && (
+                <UserPackage user={user} userBasePath={userBasePath} />
               )}
 
               {section === "account" && activeTab === "password" && (

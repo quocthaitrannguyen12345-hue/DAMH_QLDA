@@ -82,26 +82,8 @@ export default function UserClass() {
     } catch {
       // Fallback
     }
-    return [
-      {
-        id: 1,
-        name: "Hatha Yoga",
-        roomDbName: "Hatha Yoga (Phòng Cardio)",
-        trainer: "HLV Linh Nguyễn",
-        time: "06:00 – 07:00 • 60 phút",
-        schedule: "Thứ 2 - 4 - 6",
-        code: "MEM-1-882410-3921",
-      },
-      {
-        id: 2,
-        name: "Vinyasa Yoga",
-        roomDbName: "Vinyasa Yoga (Phòng Free Weight)",
-        trainer: "HLV Minh Anh",
-        time: "18:00 – 19:00 • 60 phút",
-        schedule: "Thứ 3 - 5 - 7",
-        code: "MEM-2-882950-6104",
-      },
-    ];
+    // QW-50: không hiển thị lịch mẫu, chỉ hiển thị lịch thật của hội viên
+    return [];
   });
 
   useEffect(() => {
@@ -149,7 +131,7 @@ export default function UserClass() {
         params: { action: "getMyBookings", userId: user.id },
       })
       .then((res) => {
-        if (res.data?.success && Array.isArray(res.data.bookings) && res.data.bookings.length > 0) {
+        if (res.data?.success && Array.isArray(res.data.bookings)) {
           const mapped = res.data.bookings.map((b) => ({
             id: Number(b.room_id),
             name: b.class_name,
@@ -164,6 +146,20 @@ export default function UserClass() {
       })
       .catch(() => {
         // Keep localStorage fallback
+      });
+  }, [user?.id]);
+
+  // QW-50: lấy gói đang dùng thật của hội viên
+  const [activeService, setActiveService] = useState(null);
+  useEffect(() => {
+    if (!user?.id) return;
+    api
+      .get("ServiceController.php", { params: { action: "getUserService", userId: user.id } })
+      .then((res) => {
+        if (res.data?.success) setActiveService(res.data.service || null);
+      })
+      .catch(() => {
+        // Giữ nguyên nếu không tải được
       });
   }, [user?.id]);
 
@@ -272,13 +268,18 @@ export default function UserClass() {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrValue)}`
     : "";
 
-  const totalSessions = 16;
-  const usedSessions = 4 + bookedClasses.length;
-  const remainingSessions = Math.max(0, totalSessions - usedSessions);
-  const progressPercent = Math.min(
-    100,
-    Math.round((usedSessions / totalSessions) * 100)
-  );
+  // QW-50: số liệu lấy từ gói thật (getUserService) và lịch đã đặt thật (getMyBookings)
+  const SESSIONS_BY_PACKAGE = { 1: 8, 2: 16, 3: null }; // null = không giới hạn
+  const totalSessions = activeService
+    ? SESSIONS_BY_PACKAGE[Number(activeService.package_id)] ?? null
+    : null;
+  const bookedCount = bookedClasses.length;
+  const progressPercent = totalSessions
+    ? Math.min(100, Math.round((bookedCount / totalSessions) * 100))
+    : 100;
+  const expiryText = activeService?.end_date
+    ? String(activeService.end_date).slice(0, 10).split("-").reverse().join("/")
+    : "-";
 
   return (
     <div className="space-y-8">
@@ -364,7 +365,7 @@ export default function UserClass() {
         <div className="rounded-2xl bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] text-white p-6 mb-7 shadow-lg">
           <div className="flex items-center justify-between text-xs mb-1">
             <span className="font-bold text-purple-100 uppercase tracking-wider">
-              Gói Cân bằng
+              {activeService ? `Gói ${activeService.package_name}` : "Gói hội viên"}
             </span>
             <span className="px-3 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
               • Đang hoạt động
@@ -373,12 +374,12 @@ export default function UserClass() {
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-2">
             <div className="text-3xl md:text-4xl font-black">
-              {remainingSessions} buổi còn lại
+              {bookedCount} lớp đã đăng ký
             </div>
             <div className="w-full sm:w-56">
               <div className="flex justify-between text-xs text-purple-100 mb-1.5">
                 <span>
-                  Đã tập {usedSessions} / {totalSessions} buổi
+                  {totalSessions ? `Gói gồm ${totalSessions} buổi / 30 ngày` : "Không giới hạn số buổi"}
                 </span>
                 <span>{progressPercent}%</span>
               </div>
@@ -392,7 +393,7 @@ export default function UserClass() {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3 border-t border-white/15 text-xs text-purple-100">
-            <span>Ngày hết hạn: 25/05/2026</span>
+            <span>Ngày hết hạn: {expiryText}</span>
             <Link
               to="/service"
               className="font-bold text-[#FCD34D] hover:underline"
