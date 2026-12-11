@@ -1,7 +1,7 @@
 <?php
 header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type");
+header("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS");
+header("Access-Control-Allow-Headers: Origin, Content-Type, Accept, Authorization, X-Requested-With");
 header("Content-Type: application/json; charset=UTF-8");
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
@@ -26,6 +26,9 @@ try {
 
     switch ($action) {
         case 'getPackages':    getPackages();    break;
+        case 'createPackage':  createPackage();  break;
+        case 'updatePackage':  updatePackage();  break;
+        case 'deletePackage':  deletePackage();  break;
         case 'getUserService': getUserService(); break;
         case 'createActive':   createActive();   break;
         case 'getAll':               getAll();               break;
@@ -49,6 +52,133 @@ function getPackages() {
     global $serviceModel;
     $packages = $serviceModel->getPackages();
     echo json_encode(['success' => true, 'packages' => $packages]);
+}
+
+function createPackage() {
+    global $serviceModel;
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+        return;
+    }
+
+    $data = json_decode(file_get_contents("php://input"), true) ?? [];
+    $name = isset($data['name']) ? trim((string)$data['name']) : '';
+    $priceRaw = $data['price'] ?? null;
+    $durationRaw = $data['duration_days'] ?? ($data['durationDays'] ?? null);
+
+    if ($name === '' || mb_strlen($name) > 100) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Tên gói tập không hợp lệ (1–100 ký tự)']);
+        return;
+    }
+
+    if ($priceRaw === null || !is_numeric($priceRaw) || (float)$priceRaw < 0) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Giá gói tập phải là số không âm']);
+        return;
+    }
+
+    if ($durationRaw === null || !is_numeric($durationRaw) || (int)$durationRaw < 1) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Thời hạn gói tập (duration_days) phải từ 1 ngày trở lên']);
+        return;
+    }
+
+    [$ok, $message, $package] = $serviceModel->createPackage($name, (float)$priceRaw, (int)$durationRaw);
+    if (!$ok) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $message]);
+        return;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'message' => $message,
+        'packageId' => (int)$package['id'],
+        'package' => $package,
+    ]);
+}
+
+function updatePackage() {
+    global $serviceModel;
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT'], true)) {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+        return;
+    }
+
+    $data = json_decode(file_get_contents("php://input"), true) ?? [];
+    $id = isset($data['id']) ? (int)$data['id'] : (isset($data['packageId']) ? (int)$data['packageId'] : 0);
+    $name = isset($data['name']) ? trim((string)$data['name']) : '';
+    $priceRaw = $data['price'] ?? null;
+    $durationRaw = $data['duration_days'] ?? ($data['durationDays'] ?? null);
+
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Thiếu id gói tập']);
+        return;
+    }
+
+    if ($name === '' || mb_strlen($name) > 100) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Tên gói tập không hợp lệ (1–100 ký tự)']);
+        return;
+    }
+
+    if ($priceRaw === null || !is_numeric($priceRaw) || (float)$priceRaw < 0) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Giá gói tập phải là số không âm']);
+        return;
+    }
+
+    if ($durationRaw === null || !is_numeric($durationRaw) || (int)$durationRaw < 1) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Thời hạn gói tập (duration_days) phải từ 1 ngày trở lên']);
+        return;
+    }
+
+    [$ok, $message, $package] = $serviceModel->updatePackage($id, $name, (float)$priceRaw, (int)$durationRaw);
+    if (!$ok) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $message]);
+        return;
+    }
+
+    echo json_encode([
+        'success' => true,
+        'message' => $message,
+        'package' => $package,
+    ]);
+}
+
+function deletePackage() {
+    global $serviceModel;
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'DELETE'], true)) {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+        return;
+    }
+
+    $data = json_decode(file_get_contents("php://input"), true) ?? [];
+    $id = isset($data['id'])
+        ? (int)$data['id']
+        : (isset($data['packageId']) ? (int)$data['packageId'] : (isset($_GET['id']) ? (int)$_GET['id'] : 0));
+
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Thiếu id gói tập']);
+        return;
+    }
+
+    [$ok, $message] = $serviceModel->deletePackage($id);
+    if (!$ok) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $message]);
+        return;
+    }
+
+    echo json_encode(['success' => true, 'message' => $message]);
 }
 
 function getUserService() {

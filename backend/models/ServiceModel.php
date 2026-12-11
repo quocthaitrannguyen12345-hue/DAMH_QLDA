@@ -128,6 +128,97 @@ class ServiceModel {
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    /** Kiểm tra trùng tên gói tập */
+    private function packageNameExists(string $name, ?int $excludeId = null): bool {
+        if ($excludeId !== null && $excludeId > 0) {
+            $stmt = $this->conn->prepare(
+                "SELECT COUNT(*) FROM service_packages WHERE LOWER(name) = LOWER(:name) AND id <> :id"
+            );
+            $stmt->execute([':name' => $name, ':id' => $excludeId]);
+        } else {
+            $stmt = $this->conn->prepare(
+                "SELECT COUNT(*) FROM service_packages WHERE LOWER(name) = LOWER(:name)"
+            );
+            $stmt->execute([':name' => $name]);
+        }
+        return (int)$stmt->fetchColumn() > 0;
+    }
+
+    /** Thêm gói tập mới (QW-88) */
+    public function createPackage(string $name, float $price, int $durationDays): array {
+        if ($this->packageNameExists($name)) {
+            return [false, 'Tên gói tập đã tồn tại', null];
+        }
+
+        $stmt = $this->conn->prepare(
+            "INSERT INTO service_packages (name, price, duration_days)
+             VALUES (:name, :price, :duration_days)"
+        );
+        $ok = $stmt->execute([
+            ':name' => $name,
+            ':price' => $price,
+            ':duration_days' => $durationDays,
+        ]);
+
+        if (!$ok) {
+            return [false, 'Không thể thêm gói tập', null];
+        }
+
+        $newId = (int)$this->conn->lastInsertId();
+        return [true, 'Thêm gói tập thành công', $this->getPackageInfo($newId)];
+    }
+
+    /** Cập nhật gói tập (QW-88) */
+    public function updatePackage(int $id, string $name, float $price, int $durationDays): array {
+        $existing = $this->getPackageInfo($id);
+        if (!$existing) {
+            return [false, 'Gói tập không tồn tại', null];
+        }
+
+        if ($this->packageNameExists($name, $id)) {
+            return [false, 'Tên gói tập đã tồn tại', null];
+        }
+
+        $stmt = $this->conn->prepare(
+            "UPDATE service_packages
+             SET name = :name, price = :price, duration_days = :duration_days
+             WHERE id = :id"
+        );
+        $ok = $stmt->execute([
+            ':name' => $name,
+            ':price' => $price,
+            ':duration_days' => $durationDays,
+            ':id' => $id,
+        ]);
+
+        if (!$ok) {
+            return [false, 'Không thể cập nhật gói tập', null];
+        }
+
+        return [true, 'Cập nhật gói tập thành công', $this->getPackageInfo($id)];
+    }
+
+    /** Xóa gói tập (QW-88) - chặn xóa nếu đã có hội viên đăng ký */
+    public function deletePackage(int $id): array {
+        $existing = $this->getPackageInfo($id);
+        if (!$existing) {
+            return [false, 'Gói tập không tồn tại'];
+        }
+
+        $usageStmt = $this->conn->prepare(
+            "SELECT COUNT(*) FROM user_services WHERE package_id = :id"
+        );
+        $usageStmt->execute([':id' => $id]);
+        if ((int)$usageStmt->fetchColumn() > 0) {
+            return [false, 'Không thể xóa gói tập đã có hội viên đăng ký'];
+        }
+
+        $delStmt = $this->conn->prepare("DELETE FROM service_packages WHERE id = :id");
+        $delStmt->execute([':id' => $id]);
+
+        return [true, 'Xóa gói tập thành công'];
+    }
+
     /** Lấy gói đang active của user (null nếu chưa có) */
     public function getUserService($userId) {
         $stmt = $this->conn->prepare(
