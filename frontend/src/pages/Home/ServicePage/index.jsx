@@ -105,11 +105,16 @@ export default function ServicePage() {
       navigate("/login");
       return;
     }
-    // Already subscribed to this plan — do nothing
-    if (activeService && activeService.package_id === plan.dbId) return;
 
-    if (activeService && activeService.package_id !== plan.dbId) {
-      // Switching plan — ask confirmation first
+    // Đang dùng đúng gói này -> mở modal gia hạn cộng dồn ngày (QW-47)
+    if (activeService && Number(activeService.package_id) === plan.dbId) {
+      setSelectedPlan(plan);
+      setShowPayModal(true);
+      return;
+    }
+
+    if (activeService && Number(activeService.package_id) !== plan.dbId) {
+      // Đổi sang gói khác -> hỏi xác nhận trước, vẫn bảo lưu cộng dồn ngày còn lại
       setPendingPlan(plan);
       setShowSwitchAlert(true);
     } else {
@@ -214,10 +219,14 @@ export default function ServicePage() {
                 ))}
               </ul>
 
-              {/* Register button */}
-              {activeService && activeService.package_id === plan.dbId ? (
-                <button className={`svc-btn svc-btn--registered`} type="button" disabled>
-                  ✓ Đã đăng ký
+              {/* Register / Renew button */}
+              {activeService && Number(activeService.package_id) === plan.dbId ? (
+                <button
+                  className={`svc-btn ${plan.btnClass}`}
+                  type="button"
+                  onClick={() => handleRegister(plan)}
+                >
+                  ↻ Gia hạn gói (+{plan.duration_days} ngày)
                 </button>
               ) : (
                 <button
@@ -245,9 +254,10 @@ export default function ServicePage() {
             <div className="svc-alert-icon">⚠️</div>
             <h3 className="svc-alert-title">Thay đổi gói đăng ký</h3>
             <p className="svc-alert-body">
-              Gói <strong>{activeService?.package_name}</strong> hiện tại của bạn sẽ{" "}
-              <strong>hết hiệu lực</strong> nếu bạn đăng ký gói{" "}
-              <strong>{pendingPlan.title}</strong>. Bạn có muốn tiếp tục?
+              Bạn đang có gói <strong>{activeService?.package_name}</strong> (hạn đến{" "}
+              <strong>{activeService?.end_date}</strong>). Khi đăng ký gói{" "}
+              <strong>{pendingPlan.title}</strong>, thời hạn mới sẽ được{" "}
+              <strong>cộng dồn thêm {pendingPlan.duration_days} ngày</strong> vào ngày hết hạn hiện tại. Bạn có muốn tiếp tục?
             </p>
             <div className="svc-alert-actions">
               <button className="svc-alert-btn-cancel" onClick={() => setShowSwitchAlert(false)}>

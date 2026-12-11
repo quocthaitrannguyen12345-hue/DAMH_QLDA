@@ -45,13 +45,14 @@ export default function ServicePay({ isOpen, onClose, plan, userInfo, activeServ
           <button className="svcpay-close" onClick={onClose} disabled={loading}>✕</button>
         </div>
 
-        {/* Warning: switching plan */}
+        {/* Info: cumulative renewal (QW-47) */}
         {activeService && (
           <div className="svcpay-warning">
-            <span className="svcpay-warning-icon">⚠️</span>
+            <span className="svcpay-warning-icon">✨</span>
             <p>
-              Gói <strong>{activeService.package_name}</strong> hiện tại của bạn sẽ{" "}
-              <strong>hết hiệu lực</strong> khi đăng ký gói mới này.
+              Gói <strong>{activeService.package_name}</strong> hiện còn hạn đến{" "}
+              <strong>{activeService.end_date}</strong>. Sau khi thanh toán, ngày hết hạn sẽ được{" "}
+              <strong>cộng dồn thêm {plan.duration_days} ngày</strong>!
             </p>
           </div>
         )}

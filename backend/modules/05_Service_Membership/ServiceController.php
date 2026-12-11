@@ -237,7 +237,11 @@ function createActive() {
         $paymentMethod,
         $note
     );
-    echo json_encode(['success' => (bool)$newId]);
+    echo json_encode([
+        'success' => (bool)$newId,
+        'userServiceId' => $newId ? (int)$newId : null,
+        'service' => $newId ? $serviceModel->getUserService($userId) : null,
+    ]);
 }
 
 function getUsersWithoutService() {

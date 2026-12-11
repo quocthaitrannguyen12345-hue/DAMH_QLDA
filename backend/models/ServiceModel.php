@@ -233,8 +233,10 @@ class ServiceModel {
     }
 
     /**
-     * Tạo bản ghi active trực tiếp sau khi thanh toán thành công.
-     * Xóa gói active cũ (không giữ lại) để tránh vi phạm UNIQUE KEY (user_id, status).
+     * Tạo mới hoặc gia hạn gói active sau khi thanh toán thành công (QW-47).
+     * Nếu user đang có gói active còn hạn (end_date >= hôm nay) thì cộng dồn:
+     *   end_date mới = end_date cũ + durationDays.
+     * Nếu chưa có gói hoặc gói cũ đã quá hạn thì tính từ hôm nay + durationDays.
      */
     public function createActive(
         $userId,
@@ -251,28 +253,60 @@ class ServiceModel {
             return false;
         }
 
-        $startDate = date('Y-m-d');
-        $endDate   = date('Y-m-d', strtotime("+{$durationDays} days"));
+        $today = date('Y-m-d');
+        $durationDays = max(1, (int)$durationDays);
 
-        // Xóa TẤT CẢ gói cũ của user (active + expired) trước khi tạo mới
-        $stmt = $this->conn->prepare(
-            "DELETE FROM user_services WHERE user_id = :user_id"
+        $activeStmt = $this->conn->prepare(
+            "SELECT id, package_id, start_date, end_date, status
+             FROM user_services
+             WHERE user_id = :user_id AND status = 'active'
+             ORDER BY id DESC
+             LIMIT 1"
         );
-        $stmt->execute([':user_id' => (int)$userId]);
+        $activeStmt->execute([':user_id' => (int)$userId]);
+        $currentActive = $activeStmt->fetch(\PDO::FETCH_ASSOC) ?: null;
 
-        // Chèn gói mới với status = 'active'
-        $stmt2 = $this->conn->prepare(
-            "INSERT INTO user_services (user_id, package_id, start_date, end_date, status)
-             VALUES (:user_id, :package_id, :start_date, :end_date, 'active')"
-        );
-        $stmt2->execute([
-            ':user_id'    => (int)$userId,
-            ':package_id' => (int)$packageId,
-            ':start_date' => $startDate,
-            ':end_date'   => $endDate,
-        ]);
+        $isRenewal = false;
+        if ($currentActive && !empty($currentActive['end_date']) && $currentActive['end_date'] >= $today) {
+            $isRenewal = true;
+            $startDate = $currentActive['start_date'] ?: $today;
+            $endDate   = date('Y-m-d', strtotime($currentActive['end_date'] . " +{$durationDays} days"));
 
-        $newUserServiceId = (int)$this->conn->lastInsertId();
+            $updStmt = $this->conn->prepare(
+                "UPDATE user_services
+                 SET package_id = :package_id, start_date = :start_date, end_date = :end_date, status = 'active'
+                 WHERE id = :id"
+            );
+            $updStmt->execute([
+                ':package_id' => (int)$packageId,
+                ':start_date' => $startDate,
+                ':end_date'   => $endDate,
+                ':id'         => (int)$currentActive['id'],
+            ]);
+            $newUserServiceId = (int)$currentActive['id'];
+        } else {
+            $startDate = $today;
+            $endDate   = date('Y-m-d', strtotime("{$today} +{$durationDays} days"));
+
+            // Xóa gói cũ đã hết hạn trước khi tạo mới để tránh vướng UNIQUE KEY (user_id, status)
+            $stmt = $this->conn->prepare(
+                "DELETE FROM user_services WHERE user_id = :user_id"
+            );
+            $stmt->execute([':user_id' => (int)$userId]);
+
+            $stmt2 = $this->conn->prepare(
+                "INSERT INTO user_services (user_id, package_id, start_date, end_date, status)
+                 VALUES (:user_id, :package_id, :start_date, :end_date, 'active')"
+            );
+            $stmt2->execute([
+                ':user_id'    => (int)$userId,
+                ':package_id' => (int)$packageId,
+                ':start_date' => $startDate,
+                ':end_date'   => $endDate,
+            ]);
+            $newUserServiceId = (int)$this->conn->lastInsertId();
+        }
+
         $eventType = in_array($source, ['user_purchase', 'admin_grant'], true) ? $source : 'user_purchase';
         $isRevenue = $eventType === 'user_purchase';
         $amount = $isRevenue
@@ -285,9 +319,15 @@ class ServiceModel {
 
         $resolvedNote = $note;
         if (!$resolvedNote) {
-            $resolvedNote = $eventType === 'admin_grant'
-                ? 'Admin tặng gói dịch vụ'
-                : 'Người dùng tự thanh toán gói dịch vụ';
+            if ($eventType === 'admin_grant') {
+                $resolvedNote = $isRenewal
+                    ? "Admin gia hạn gói dịch vụ (+{$durationDays} ngày)"
+                    : 'Admin tặng gói dịch vụ';
+            } else {
+                $resolvedNote = $isRenewal
+                    ? "Gia hạn gói dịch vụ (+{$durationDays} ngày)"
+                    : 'Người dùng tự thanh toán gói dịch vụ';
+            }
         }
 
         $this->recordPaymentHistory(

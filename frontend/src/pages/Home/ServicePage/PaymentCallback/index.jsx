@@ -44,7 +44,12 @@ export default function ServicePaymentCallback() {
 
           if (mounted) {
             if (res.data?.success) {
-              setMessage("Đăng ký thành công! Gói dịch vụ của bạn đã được kích hoạt.");
+              const newEndDate = res.data?.service?.end_date;
+              setMessage(
+                newEndDate
+                  ? `Đăng ký / gia hạn thành công! Gói tập có hiệu lực đến ${newEndDate}.`
+                  : "Đăng ký thành công! Gói dịch vụ của bạn đã được kích hoạt."
+              );
               setMessageType("success");
             } else {
               setMessage("Thanh toán xong nhưng không thể kích hoạt gói. Vui lòng liên hệ hỗ trợ.");
