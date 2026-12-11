@@ -94,9 +94,21 @@ class StatisticsModel {
                 WHERE is_revenue = 1";
 
         $result = $this->fetchOne($sql);
+
+        $byMethod = $this->fetchAll(
+            "SELECT COALESCE(payment_method, 'unknown') AS payment_method,
+                    COUNT(*) AS transaction_count,
+                    COALESCE(SUM(amount), 0) AS total_revenue
+             FROM service_payment_history
+             WHERE is_revenue = 1
+             GROUP BY COALESCE(payment_method, 'unknown')
+             ORDER BY total_revenue DESC"
+        );
+
         return [
             'totalRevenue' => (float)($result['total_revenue'] ?? 0),
             'transactionCount' => (int)($result['transaction_count'] ?? 0),
+            'byPaymentMethod' => $byMethod,
         ];
     }
 

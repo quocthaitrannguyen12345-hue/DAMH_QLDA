@@ -48,16 +48,23 @@ export default function ServiceManagement() {
 
   // Xóa gói modal
   const [showDelete,   setShowDelete]   = useState(false);
+  const [paymentHistory, setPaymentHistory] = useState([]);
 
   // ─── Fetch ──────────────────────────────────────────────────────────────────
   const fetchServices = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get("ServiceController.php", { params: { action: "getAll" } });
+      const [res, histRes] = await Promise.all([
+        api.get("ServiceController.php", { params: { action: "getAll" } }),
+        api.get("ServiceController.php", { params: { action: "getPaymentHistory", limit: 15 } }),
+      ]);
       if (res.data.success) {
         setServices(res.data.services || []);
       } else {
         notify(res.data.message || "Lỗi khi tải dữ liệu", "error");
+      }
+      if (histRes.data?.success) {
+        setPaymentHistory(histRes.data.history || []);
       }
     } catch {
       notify("Lỗi kết nối server", "error");
@@ -220,9 +227,9 @@ export default function ServiceManagement() {
             <div className="flex items-end">
               <button
                 onClick={() => setShowGrant(true)}
-                className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition whitespace-nowrap shadow"
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition whitespace-nowrap shadow"
               >
-                Tặng gói
+                💵 Thu tại quầy / Tặng gói
               </button>
             </div>
 
@@ -340,15 +347,83 @@ export default function ServiceManagement() {
             />
           </div>
         )}
+
+        {/* ── Lịch sử thanh toán gói tập (QW-48) ── */}
+        <div className="mt-8 bg-gray-800 rounded-xl border border-gray-700 shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-700 flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-white">Lịch sử thanh toán &amp; cấp gói dịch vụ</h2>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Ghi nhận các giao dịch thu tiền tại quầy (tai_quay), thanh toán MoMo và tặng gói
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            {paymentHistory.length === 0 ? (
+              <div className="py-10 text-center text-gray-500 text-sm">Chưa có lịch sử giao dịch.</div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="bg-gray-700/80 border-b border-gray-600 text-gray-300">
+                    <th className="px-5 py-3 font-semibold">Hội viên</th>
+                    <th className="px-5 py-3 font-semibold">Gói tập</th>
+                    <th className="px-5 py-3 font-semibold">Phương thức</th>
+                    <th className="px-5 py-3 font-semibold">Số tiền</th>
+                    <th className="px-5 py-3 font-semibold">Doanh thu</th>
+                    <th className="px-5 py-3 font-semibold">Ghi chú</th>
+                    <th className="px-5 py-3 font-semibold">Thời gian</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paymentHistory.map((h) => (
+                    <tr key={h.id} className="border-b border-gray-700/70 hover:bg-gray-700/40">
+                      <td className="px-5 py-2.5 text-white font-medium">{h.username || `User #${h.user_id}`}</td>
+                      <td className="px-5 py-2.5 text-gray-200">{h.package_name || "-"}</td>
+                      <td className="px-5 py-2.5">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                            h.payment_method === "tai_quay"
+                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                              : h.payment_method === "momo"
+                              ? "bg-pink-500/20 text-pink-300 border border-pink-500/40"
+                              : "bg-gray-600/40 text-gray-300"
+                          }`}
+                        >
+                          {h.payment_method === "tai_quay"
+                            ? "tai_quay (Tại quầy)"
+                            : h.payment_method === "momo"
+                            ? "momo (MoMo)"
+                            : h.payment_method || "-"}
+                        </span>
+                      </td>
+                      <td className="px-5 py-2.5 font-bold text-emerald-400 whitespace-nowrap">
+                        {new Intl.NumberFormat("vi-VN").format(Number(h.amount) || 0)} đ
+                      </td>
+                      <td className="px-5 py-2.5">
+                        {Number(h.is_revenue) === 1 ? (
+                          <span className="text-emerald-400 font-semibold text-xs">✓ Tính doanh thu</span>
+                        ) : (
+                          <span className="text-gray-400 text-xs">Không (0đ)</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-2.5 text-gray-300 text-xs">{h.note || "-"}</td>
+                      <td className="px-5 py-2.5 text-gray-400 text-xs whitespace-nowrap">{h.created_at}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* ── Tặng gói modal ── */}
+      {/* ── Thu tại quầy / Tặng gói modal ── */}
       <GrantServiceModal
         isOpen={showGrant}
         onClose={() => setShowGrant(false)}
-        onGranted={() => {
+        onGranted={(msg) => {
           fetchServices();
-          notify("Đã tặng gói dịch vụ thành công!");
+          notify(msg || "Đã cập nhật gói dịch vụ thành công!");
         }}
       />
 

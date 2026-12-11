@@ -132,7 +132,12 @@ export default function UserServiceStatsPage({ searchQuery = "" }) {
 						) : (
 							paginatedRows.map((row) => {
 								const isExpanded = !!expanded[row.id];
-								const activationClass = row.activation === "UserPay" ? "text-emerald-400" : "text-yellow-400";
+								const activationClass =
+									row.activation === "UserPay"
+										? "text-emerald-400"
+										: row.activation === "Tại quầy"
+											? "text-cyan-400"
+											: "text-yellow-400";
 								const history = Array.isArray(row.history) ? row.history : [];
 								const historyTotalPages = Math.max(1, Math.ceil(history.length / HISTORY_ITEMS_PER_PAGE));
 								const historyCurrentPage = historyPages[row.id] || 1;
@@ -167,7 +172,9 @@ export default function UserServiceStatsPage({ searchQuery = "" }) {
 																<thead className="bg-gray-700/80 border-b border-gray-600">
 																	<tr>
 																		<th className="px-4 py-2 text-gray-300 font-semibold">Dịch vụ</th>
-																		<th className="px-4 py-2 text-gray-300 font-semibold">Kích hoạt?</th>
+																		<th className="px-4 py-2 text-gray-300 font-semibold">Hình thức</th>
+																		<th className="px-4 py-2 text-gray-300 font-semibold">Phương thức</th>
+																		<th className="px-4 py-2 text-gray-300 font-semibold">Doanh thu</th>
 																		<th className="px-4 py-2 text-gray-300 font-semibold">Ngày bắt đầu</th>
 																		<th className="px-4 py-2 text-gray-300 font-semibold">Ngày kết thúc</th>
 																	</tr>
@@ -176,8 +183,22 @@ export default function UserServiceStatsPage({ searchQuery = "" }) {
 																	{paginatedHistory.map((h, idx) => (
 																		<tr key={`${row.id}-${idx}`} className="border-b border-gray-700 last:border-0">
 																			<td className="px-4 py-2 text-gray-200">{h.service || "-"}</td>
-																			<td className={`px-4 py-2 font-semibold ${h.activation === "UserPay" ? "text-emerald-400" : "text-yellow-400"}`}>
+																			<td
+																				className={`px-4 py-2 font-semibold ${
+																					h.activation === "UserPay"
+																						? "text-emerald-400"
+																						: h.activation === "Tại quầy"
+																							? "text-cyan-400"
+																							: "text-yellow-400"
+																				}`}
+																			>
 																				{h.activation || "-"}
+																			</td>
+																			<td className="px-4 py-2 text-gray-300 font-mono text-xs">
+																				{h.payment_method || "-"}
+																			</td>
+																			<td className="px-4 py-2 text-emerald-400 font-semibold">
+																				{new Intl.NumberFormat("vi-VN").format(Number(h.amount) || 0)} đ
 																			</td>
 																			<td className="px-4 py-2 text-gray-300">{formatDate(h.start_date)}</td>
 																			<td className="px-4 py-2 text-gray-300">{formatDate(h.end_date)}</td>

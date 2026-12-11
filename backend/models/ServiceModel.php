@@ -307,19 +307,24 @@ class ServiceModel {
             $newUserServiceId = (int)$this->conn->lastInsertId();
         }
 
-        $eventType = in_array($source, ['user_purchase', 'admin_grant'], true) ? $source : 'user_purchase';
-        $isRevenue = $eventType === 'user_purchase';
+        $isCounterPayment = ($paymentMethod === 'tai_quay' || $source === 'counter_payment');
+        $eventType = ($source === 'user_purchase') ? 'user_purchase' : 'admin_grant';
+        $isRevenue = ($eventType === 'user_purchase' || $isCounterPayment);
         $amount = $isRevenue
-            ? (is_numeric($paidAmount) ? (float)$paidAmount : (float)$packageInfo['price'])
+            ? (is_numeric($paidAmount) && (float)$paidAmount > 0 ? (float)$paidAmount : (float)$packageInfo['price'])
             : 0;
 
-        $resolvedPaymentMethod = $isRevenue
-            ? ($paymentMethod ?: 'momo')
-            : 'admin_action';
+        $resolvedPaymentMethod = $isCounterPayment
+            ? 'tai_quay'
+            : ($isRevenue ? ($paymentMethod ?: 'momo') : 'admin_action');
 
         $resolvedNote = $note;
         if (!$resolvedNote) {
-            if ($eventType === 'admin_grant') {
+            if ($isCounterPayment) {
+                $resolvedNote = $isRenewal
+                    ? "Admin xác nhận thu tiền gia hạn tại quầy (+{$durationDays} ngày)"
+                    : 'Admin xác nhận thu tiền tại quầy';
+            } elseif ($eventType === 'admin_grant') {
                 $resolvedNote = $isRenewal
                     ? "Admin gia hạn gói dịch vụ (+{$durationDays} ngày)"
                     : 'Admin tặng gói dịch vụ';
@@ -578,6 +583,9 @@ class ServiceModel {
                 sph.user_id,
                 COALESCE(sph.package_name, sp.name, 'Không rõ') AS package_name,
                 sph.event_type,
+                sph.payment_method,
+                sph.amount,
+                sph.is_revenue,
                 COALESCE(sph.start_date, us.start_date) AS start_date,
                 COALESCE(sph.end_date, us.end_date) AS end_date,
                 sph.created_at
@@ -597,10 +605,15 @@ class ServiceModel {
                 $historyByUser[$uid] = [];
             }
 
-            $activation = $row['event_type'] === 'user_purchase' ? 'UserPay' : 'AdminGive';
+            $activation = $row['payment_method'] === 'tai_quay'
+                ? 'Tại quầy'
+                : ($row['event_type'] === 'user_purchase' ? 'UserPay' : 'AdminGive');
             $historyByUser[$uid][] = [
                 'service' => $row['package_name'] ?: 'Không rõ',
                 'activation' => $activation,
+                'payment_method' => $row['payment_method'] ?: null,
+                'amount' => (float)($row['amount'] ?? 0),
+                'is_revenue' => (int)($row['is_revenue'] ?? 0),
                 'start_date' => $row['start_date'] ?: null,
                 'end_date' => $row['end_date'] ?: null,
                 'created_at' => $row['created_at'],

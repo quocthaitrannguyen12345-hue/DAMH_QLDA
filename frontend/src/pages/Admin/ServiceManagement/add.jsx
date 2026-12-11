@@ -3,36 +3,60 @@ import api from "../../../API/api";
 import Pagination2 from "../../../components/Pagination2";
 import { useSelector } from "react-redux";
 
-const PACKAGES = [
-  { value: 1, label: "NORMAL" },
-  { value: 2, label: "PRO"    },
-  { value: 3, label: "VIP"    },
+const DEFAULT_PACKAGES = [
+  { id: 1, name: "Khởi đầu", price: 590000, duration_days: 30 },
+  { id: 2, name: "Cân bằng", price: 990000, duration_days: 30 },
+  { id: 3, name: "Bứt phá",  price: 1490000, duration_days: 30 },
 ];
 
 const PAGE_SIZE = 5;
 
+function formatVnd(val) {
+  return new Intl.NumberFormat("vi-VN").format(Number(val) || 0) + " đ";
+}
+
 export default function GrantServiceModal({ isOpen, onClose, onGranted }) {
   const currentUser = useSelector((state) => state.auth.user);
-  const [allUsers,     setAllUsers]     = useState([]);
-  const [loading,      setLoading]      = useState(false);
-  const [granting,     setGranting]     = useState(null); // userId being granted
-  const [search,       setSearch]       = useState("");
-  const [currentPage,  setCurrentPage]  = useState(1);
-  // Selected package per user  { [userId]: packageValue }
+  const [allUsers, setAllUsers] = useState([]);
+  const [packages, setPackages] = useState(DEFAULT_PACKAGES);
+  const [loading, setLoading] = useState(false);
+  const [granting, setGranting] = useState(null);
+  const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [selectedPkgs, setSelectedPkgs] = useState({});
+  // Chế độ cấp gói: "tai_quay" (thu tiền tại quầy, ghi nhận doanh thu) | "admin_action" (tặng 0đ)
+  const [grantMode, setGrantMode] = useState("tai_quay");
 
-  // ─── Fetch users without active service ─────────────────────────────────────
-  const fetchUsers = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get("ServiceController.php", {
-        params: { action: "getUsersWithoutService" },
-      });
-      if (res.data.success) {
-        setAllUsers(res.data.users || []);
+      const [usersRes, pkgRes] = await Promise.all([
+        api.get("ServiceController.php", { params: { action: "getAll" } }),
+        api.get("ServiceController.php", { params: { action: "getPackages" } }),
+      ]);
+
+      if (pkgRes.data?.success && Array.isArray(pkgRes.data.packages) && pkgRes.data.packages.length > 0) {
+        setPackages(pkgRes.data.packages.map((p) => ({
+          id: Number(p.id),
+          name: p.name,
+          price: Number(p.price) || 0,
+          duration_days: Number(p.duration_days) || 30,
+        })));
+      }
+
+      if (usersRes.data?.success && Array.isArray(usersRes.data.services)) {
+        setAllUsers(
+          usersRes.data.services.map((s) => ({
+            id: Number(s.user_id),
+            username: s.username,
+            email: s.email,
+            currentPackage: s.status === "active" ? s.package_name : null,
+            endDate: s.status === "active" ? s.end_date : null,
+          }))
+        );
       }
     } catch {
-      // silently ignore — parent will show errors
+      // parent handles errors
     } finally {
       setLoading(false);
     }
@@ -43,63 +67,75 @@ export default function GrantServiceModal({ isOpen, onClose, onGranted }) {
       setSearch("");
       setCurrentPage(1);
       setSelectedPkgs({});
-      fetchUsers();
+      setGrantMode("tai_quay");
+      fetchData();
     }
-  }, [isOpen, fetchUsers]);
+  }, [isOpen, fetchData]);
 
-  // ─── Filter + paginate ───────────────────────────────────────────────────────
   const filtered = allUsers.filter((u) => {
     const q = search.toLowerCase();
     return !q || u.username?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q);
   });
 
-  const totalPages  = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage    = Math.min(currentPage, totalPages);
-  const pageUsers   = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageUsers = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  // Reset page when search changes
-  useEffect(() => { setCurrentPage(1); }, [search]);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search]);
 
-  // ─── Helpers ────────────────────────────────────────────────────────────────
-  function getPkg(userId) {
-    return selectedPkgs[userId] ?? 1;
+  function getPkgId(userId) {
+    return selectedPkgs[userId] ?? (packages[0]?.id || 1);
   }
 
-  function setPkg(userId, val) {
+  function setPkgId(userId, val) {
     setSelectedPkgs((prev) => ({ ...prev, [userId]: Number(val) }));
   }
 
+  function getPkgObj(userId) {
+    const id = getPkgId(userId);
+    return packages.find((p) => p.id === id) || packages[0] || DEFAULT_PACKAGES[0];
+  }
+
   async function handleGrant(user) {
-    const packageId = getPkg(user.id);
+    const pkg = getPkgObj(user.id);
+    const isCounter = grantMode === "tai_quay";
     setGranting(user.id);
     try {
       const res = await api.post(
         "ServiceController.php",
         {
           userId: user.id,
-          packageId,
-          source: "admin_grant",
+          packageId: pkg.id,
+          source: isCounter ? "counter_payment" : "admin_grant",
           adminId: currentUser?.id || null,
-          paymentMethod: "admin_action",
+          paymentMethod: isCounter ? "tai_quay" : "admin_action",
+          amount: isCounter ? pkg.price : 0,
+          note: isCounter
+            ? `Admin xác nhận thu tiền tại quầy (${formatVnd(pkg.price)})`
+            : "Admin tặng gói dịch vụ (0đ)",
         },
         { params: { action: "createActive" } }
       );
-      if (res.data.success) {
-        // Remove user from list
-        setAllUsers((prev) => prev.filter((u) => u.id !== user.id));
-        if (onGranted) onGranted();
+      if (res.data?.success) {
+        if (onGranted) {
+          onGranted(
+            isCounter
+              ? `Đã xác nhận thu ${formatVnd(pkg.price)} tại quầy gói ${pkg.name} cho ${user.username}`
+              : `Đã tặng gói ${pkg.name} (0đ) cho ${user.username}`
+          );
+        }
+        onClose();
       }
     } catch {
-      // ignore — parent handles notification
+      // parent handles notification
     } finally {
       setGranting(null);
     }
   }
 
   if (!isOpen) return null;
-
-  const pkgLabel = (userId) =>
-    PACKAGES.find((p) => p.value === getPkg(userId))?.label ?? "NORMAL";
 
   return (
     <div
@@ -111,10 +147,12 @@ export default function GrantServiceModal({ isOpen, onClose, onGranted }) {
         style={{ maxHeight: "90vh" }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* ── Header ── */}
+        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
           <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-            🎁 Tặng gói dịch vụ
+            {grantMode === "tai_quay"
+              ? "💵 Xác nhận thanh toán gói tập tại quầy"
+              : "🎁 Tặng gói dịch vụ miễn phí"}
           </h2>
           <button
             onClick={onClose}
@@ -124,77 +162,129 @@ export default function GrantServiceModal({ isOpen, onClose, onGranted }) {
           </button>
         </div>
 
-        {/* ── Search ── */}
-        <div className="px-6 pt-4 pb-3">
+        {/* Mode selector (QW-48) */}
+        <div className="px-6 pt-4 pb-2 flex flex-col sm:flex-row gap-3">
+          <button
+            type="button"
+            onClick={() => setGrantMode("tai_quay")}
+            className={`flex-1 px-4 py-2.5 rounded-xl border text-sm font-semibold text-left transition ${
+              grantMode === "tai_quay"
+                ? "border-emerald-500 bg-emerald-500/15 text-emerald-400"
+                : "border-gray-600 bg-gray-700/40 text-gray-300 hover:bg-gray-700"
+            }`}
+          >
+            <div>💵 Thu tiền tại quầy (tai_quay)</div>
+            <div className="text-xs font-normal opacity-80 mt-0.5">
+              Ghi nhận doanh thu đúng giá gói vào lịch sử &amp; thống kê
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setGrantMode("admin_action")}
+            className={`flex-1 px-4 py-2.5 rounded-xl border text-sm font-semibold text-left transition ${
+              grantMode === "admin_action"
+                ? "border-amber-500 bg-amber-500/15 text-amber-300"
+                : "border-gray-600 bg-gray-700/40 text-gray-300 hover:bg-gray-700"
+            }`}
+          >
+            <div>🎁 Tặng gói miễn phí</div>
+            <div className="text-xs font-normal opacity-80 mt-0.5">
+              Cấp gói ưu đãi, doanh thu 0 đ
+            </div>
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="px-6 pt-2 pb-3">
           <input
             type="text"
-            placeholder="Tìm theo tên hoặc email..."
+            placeholder="Tìm hội viên theo tên hoặc email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
           />
         </div>
 
-        {/* ── User list ── */}
+        {/* User list */}
         <div className="flex-1 overflow-y-auto px-6 pb-2">
           {loading ? (
             <p className="text-center text-gray-400 py-8 text-sm">Đang tải danh sách...</p>
           ) : filtered.length === 0 ? (
             <p className="text-center text-gray-400 py-8 text-sm">
-              {allUsers.length === 0
-                ? "Tất cả người dùng đã đăng ký gói dịch vụ."
-                : "Không tìm thấy người dùng phù hợp."}
+              Không tìm thấy hội viên phù hợp.
             </p>
           ) : (
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-600">
-                  <th className="pb-2 pr-4">Tên</th>
-                  <th className="pb-2 pr-4">Email</th>
-                  <th className="pb-2 pr-4">Gói</th>
+                  <th className="pb-2 pr-4">Hội viên</th>
+                  <th className="pb-2 pr-4">Gói hiện tại</th>
+                  <th className="pb-2 pr-4">Chọn gói đăng ký / gia hạn</th>
+                  <th className="pb-2 pr-4">Số tiền thu</th>
                   <th className="pb-2"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                 {pageUsers.map((user) => {
                   const isGranting = granting === user.id;
-                  const pkg = pkgLabel(user.id);
+                  const pkg = getPkgObj(user.id);
+                  const collectAmount = grantMode === "tai_quay" ? pkg.price : 0;
                   return (
                     <tr key={user.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
-                      {/* Tên */}
-                      <td className="py-3 pr-4 font-medium text-gray-900 dark:text-white whitespace-nowrap">
-                        {user.username}
+                      <td className="py-3 pr-4">
+                        <div className="font-medium text-gray-900 dark:text-white">{user.username}</div>
+                        <div className="text-xs text-gray-400 truncate max-w-[180px]">{user.email}</div>
                       </td>
 
-                      {/* Email */}
-                      <td className="py-3 pr-4 text-gray-500 dark:text-gray-400 truncate max-w-[180px]">
-                        {user.email}
+                      <td className="py-3 pr-4 text-xs text-gray-300">
+                        {user.currentPackage ? (
+                          <span>
+                            <strong className="text-emerald-400">{user.currentPackage}</strong>
+                            <br />
+                            <span className="text-gray-400">Hạn: {user.endDate}</span>
+                          </span>
+                        ) : (
+                          <span className="text-gray-500">Chưa có gói</span>
+                        )}
                       </td>
 
-                      {/* Chọn gói */}
                       <td className="py-3 pr-4">
                         <select
-                          value={getPkg(user.id)}
-                          onChange={(e) => setPkg(user.id, e.target.value)}
+                          value={getPkgId(user.id)}
+                          onChange={(e) => setPkgId(user.id, e.target.value)}
                           disabled={isGranting}
-                          className="px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-400"
+                          className="px-2.5 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-blue-400"
                         >
-                          {PACKAGES.map((p) => (
-                            <option key={p.value} value={p.value}>{p.label}</option>
+                          {packages.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} ({p.duration_days} ngày - {formatVnd(p.price)})
+                            </option>
                           ))}
                         </select>
                       </td>
 
-                      {/* Nút tặng */}
-                      <td className="py-3">
+                      <td className="py-3 pr-4 font-bold whitespace-nowrap">
+                        <span className={grantMode === "tai_quay" ? "text-emerald-400" : "text-amber-300"}>
+                          {formatVnd(collectAmount)}
+                        </span>
+                      </td>
+
+                      <td className="py-3 text-right">
                         <button
                           onClick={() => handleGrant(user)}
                           disabled={isGranting}
-                          className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold whitespace-nowrap transition"
+                          className={`px-3 py-1.5 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold whitespace-nowrap transition ${
+                            grantMode === "tai_quay"
+                              ? "bg-emerald-600 hover:bg-emerald-700"
+                              : "bg-blue-600 hover:bg-blue-700"
+                          }`}
                         >
                           {isGranting
                             ? "Đang xử lý..."
-                            : `Thêm ${pkg} cho ${user.username}`}
+                            : grantMode === "tai_quay"
+                            ? "✓ Xác nhận thu tại quầy"
+                            : "Tặng miễn phí (0đ)"}
                         </button>
                       </td>
                     </tr>
@@ -205,7 +295,6 @@ export default function GrantServiceModal({ isOpen, onClose, onGranted }) {
           )}
         </div>
 
-        {/* ── Pagination ── */}
         {totalPages > 1 && (
           <div className="px-6 py-3 border-t border-gray-200 dark:border-gray-700">
             <Pagination2
@@ -216,10 +305,11 @@ export default function GrantServiceModal({ isOpen, onClose, onGranted }) {
           </div>
         )}
 
-        {/* ── Footer ── */}
         <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center">
           <p className="text-xs text-gray-400">
-            {filtered.length} người dùng chưa có gói dịch vụ
+            {grantMode === "tai_quay"
+              ? "Phương thức ghi nhận: tai_quay • Nếu hội viên còn hạn sẽ tự cộng dồn ngày"
+              : "Tặng gói không tính vào doanh thu (0 đ)"}
           </p>
           <button
             onClick={onClose}
