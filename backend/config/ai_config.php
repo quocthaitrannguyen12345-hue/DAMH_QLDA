@@ -1,14 +1,14 @@
 <?php
 /**
- * Cấu hình hệ thống 2 AI của THREEYOGA:
- * - Đọc trực tiếp GEMINI_API_KEY từ file d:\Website_Gym\backend\.env (hoặc backend/.env).
- * - Khi bạn dán key mới vào d:\Website_Gym\backend\.env và nhấn Lưu (Ctrl+S), hệ thống sẽ nhận ngay lập tức.
+ * Cấu hình hệ thống AI của THREEYOGA:
+ * - Đọc trực tiếp GEMINI_API_KEY từ file backend/.env thông qua đường dẫn tương đối (__DIR__).
+ * - Khi dán key mới vào backend/.env và lưu lại, hệ thống sẽ nhận ngay lập tức.
  */
 $envKey = getenv('GEMINI_API_KEY') ?: '';
 $envModel = 'gemini-3.5-flash-lite';
 
 $candidateEnvFiles = [
-    'D:/Website_Gym/backend/.env',
+    __DIR__ . '/.env',
     __DIR__ . '/../.env',
     __DIR__ . '/../../.env',
 ];
@@ -33,6 +33,7 @@ foreach ($candidateEnvFiles as $envFile) {
                 }
             }
         }
+        break;
     }
 }
 
