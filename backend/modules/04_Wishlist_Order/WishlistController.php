@@ -1,7 +1,7 @@
 ﻿<?php
-// WishlistController.php - Xá»­ lÃ½ giá» hÃ ng
+// WishlistController.php - Xử lý giỏ hàng
 
-// ===== SET CORS HEADERS TRÆ¯á»šC ALL KHÃC =====
+// ===== SET CORS HEADERS TRƯỚC ALL KHÁC =====
 header('Access-Control-Allow-Origin: ' . (isset($_SERVER['HTTP_ORIGIN']) ? $_SERVER['HTTP_ORIGIN'] : '*'));
 header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS, PATCH');
 header('Access-Control-Allow-Headers: Origin, Content-Type, Accept, Authorization, X-Requested-With, X-CSRF-Token');
@@ -9,7 +9,7 @@ header('Access-Control-Allow-Credentials: true');
 header('Access-Control-Max-Age: 86400');
 header('Content-Type: application/json; charset=utf-8');
 
-// Xá»¬ LÃ PREFLIGHT OPTIONS REQUEST
+// XỬ LÝ PREFLIGHT OPTIONS REQUEST
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
     exit(json_encode(['success' => true]));
@@ -19,7 +19,7 @@ require_once '/WishlistModel.php';
 require_once __DIR__ . '/../../config/database.php';
 
 try {
-    // Khá»Ÿi táº¡o Database
+    // Khởi tạo Database
     $database = new Database();
     $pdo = $database->connect();
     
@@ -30,10 +30,10 @@ try {
     $model = new WishlistModel($pdo);
     $action = isset($_GET['action']) ? $_GET['action'] : 'getAll';
     
-    // Láº¥y dá»¯ liá»‡u tá»« request
+    // Lấy dữ liệu từ request
     $data = json_decode(file_get_contents("php://input"), true) ?? [];
     
-    // Láº¥y user ID tá»« query string hoáº·c POST body
+    // Lấy user ID từ query string hoặc POST body
     $userId = isset($_GET['userId']) ? (int)$_GET['userId'] : (isset($data['userId']) ? (int)$data['userId'] : 1);
     $result = [];
 

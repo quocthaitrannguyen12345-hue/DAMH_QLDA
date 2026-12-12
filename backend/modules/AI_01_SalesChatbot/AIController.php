@@ -1,8 +1,8 @@
 ﻿<?php
 /**
- * Bá»™ Ä‘iá»u phá»‘i trung tÃ¢m cho 2 há»‡ thá»‘ng AI cá»§a THREEYOGA:
- * - botType = 'sales'    -> Gá»i modules/AI_01_SalesChatbot/SalesChatbotAI.php (Bong bÃ³ng tÆ° váº¥n gÃ³i táº­p & bÃ¡n sáº£n pháº©m)
- * - botType = 'pt_coach' -> Gá»i modules/AI_02_VirtualPTCoach/VirtualPTCoachAI.php (AI Huáº¥n luyá»‡n viÃªn cÃ¡ nhÃ¢n Gemini Text & Vision)
+ * Bộ điều phối trung tâm cho 2 hệ thống AI của THREEYOGA:
+ * - botType = 'sales'    -> Gọi modules/AI_01_SalesChatbot/SalesChatbotAI.php (Bong bóng tư vấn gói tập & bán sản phẩm)
+ * - botType = 'pt_coach' -> Gọi modules/AI_02_VirtualPTCoach/VirtualPTCoachAI.php (AI Huấn luyện viên cá nhân Gemini Text & Vision)
  */
 
 require_once(__DIR__ . '/../../config/cors.php');
@@ -22,7 +22,7 @@ $imageDataUrl = trim((string)($input['imageDataUrl'] ?? ''));
 $botType = trim((string)($input['botType'] ?? 'sales'));
 
 if ($message === '' && $imageDataUrl === '') {
-    sendJsonResponse(['success' => false, 'message' => 'Vui lÃ²ng nháº­p cÃ¢u há»i hoáº·c Ä‘Ã­nh kÃ¨m hÃ¬nh áº£nh'], 400);
+    sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập câu hỏi hoặc đính kèm hình ảnh'], 400);
 }
 
 $database = new Database();

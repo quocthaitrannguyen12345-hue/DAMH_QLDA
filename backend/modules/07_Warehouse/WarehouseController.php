@@ -71,7 +71,7 @@ class WarehouseController {
             $items = $this->warehouseModel->getAll();
             sendJsonResponse(['success' => true, 'items' => $items], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi láº¥y danh sÃ¡ch kho: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi lấy danh sách kho: ' . $e->getMessage()], 500);
         }
     }
 
@@ -84,17 +84,17 @@ class WarehouseController {
 
         $itemId = $_GET['itemId'] ?? null;
         if (!$itemId) {
-            sendJsonResponse(['success' => false, 'message' => 'Item ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Item ID không được để trống'], 400);
         }
 
         try {
             $item = $this->warehouseModel->getById($itemId);
             if (!$item) {
-                sendJsonResponse(['success' => false, 'message' => 'KhÃ´ng tÃ¬m tháº¥y dá»¥ng cá»¥'], 404);
+                sendJsonResponse(['success' => false, 'message' => 'Không tìm thấy dụng cụ'], 404);
             }
             sendJsonResponse(['success' => true, 'item' => $item], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi láº¥y chi tiáº¿t dá»¥ng cá»¥: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi lấy chi tiết dụng cụ: ' . $e->getMessage()], 500);
         }
     }
 
@@ -112,25 +112,25 @@ class WarehouseController {
         $avatar = $input['avatar'] ?? '';
 
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn dá»¥ng cá»¥ khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên dụng cụ không được để trống'], 400);
         }
 
         if (strlen($name) > 255) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn dá»¥ng cá»¥ khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 255 kÃ½ tá»±'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên dụng cụ không được vượt quá 255 ký tự'], 400);
         }
 
         if ($quantity < 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Sá»‘ lÆ°á»£ng khÃ´ng Ä‘Æ°á»£c Ã¢m'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Số lượng không được âm'], 400);
         }
 
         try {
             $itemId = $this->warehouseModel->add($name, $description, $quantity, $avatar);
             if ($itemId) {
-                sendJsonResponse(['success' => true, 'message' => 'ThÃªm dá»¥ng cá»¥ thÃ nh cÃ´ng', 'itemId' => $itemId], 201);
+                sendJsonResponse(['success' => true, 'message' => 'Thêm dụng cụ thành công', 'itemId' => $itemId], 201);
             }
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi thÃªm dá»¥ng cá»¥'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi thêm dụng cụ'], 400);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -143,18 +143,18 @@ class WarehouseController {
         $itemId = $_GET['itemId'] ?? null;
 
         if (!$itemId) {
-            sendJsonResponse(['success' => false, 'message' => 'Item ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Item ID không được để trống'], 400);
         }
 
         try {
             $item = $this->warehouseModel->getById($itemId);
             if (!$item) {
-                sendJsonResponse(['success' => false, 'message' => 'KhÃ´ng tÃ¬m tháº¥y dá»¥ng cá»¥'], 404);
+                sendJsonResponse(['success' => false, 'message' => 'Không tìm thấy dụng cụ'], 404);
             }
             $allocations = $this->warehouseModel->getRoomAllocations($itemId);
             sendJsonResponse(['success' => true, 'item' => $item, 'roomAllocations' => $allocations], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi láº¥y phÃ¢n bá»• dá»¥ng cá»¥: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi lấy phân bổ dụng cụ: ' . $e->getMessage()], 500);
         }
     }
 
@@ -172,19 +172,19 @@ class WarehouseController {
         $avatar = $input['avatar'] ?? '';
 
         if (!$itemId) {
-            sendJsonResponse(['success' => false, 'message' => 'Item ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Item ID không được để trống'], 400);
         }
 
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn dá»¥ng cá»¥ khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên dụng cụ không được để trống'], 400);
         }
 
         if (strlen($name) > 255) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn dá»¥ng cá»¥ khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 255 kÃ½ tá»±'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên dụng cụ không được vượt quá 255 ký tự'], 400);
         }
 
         if (!$this->warehouseModel->exists($itemId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Dá»¥ng cá»¥ khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Dụng cụ không tồn tại'], 404);
         }
 
         $item = $this->warehouseModel->getById($itemId);
@@ -194,11 +194,11 @@ class WarehouseController {
 
         try {
             if ($this->warehouseModel->update($itemId, $name, $description, $avatar)) {
-                sendJsonResponse(['success' => true, 'message' => 'Cáº­p nháº­t dá»¥ng cá»¥ thÃ nh cÃ´ng'], 200);
+                sendJsonResponse(['success' => true, 'message' => 'Cập nhật dụng cụ thành công'], 200);
             }
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi cáº­p nháº­t dá»¥ng cá»¥'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi cập nhật dụng cụ'], 400);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -214,24 +214,24 @@ class WarehouseController {
         $quantity = isset($input['quantity']) ? (int)$input['quantity'] : -1;
 
         if (!$itemId) {
-            sendJsonResponse(['success' => false, 'message' => 'Item ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Item ID không được để trống'], 400);
         }
 
         if ($quantity < 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Sá»‘ lÆ°á»£ng khÃ´ng Ä‘Æ°á»£c Ã¢m'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Số lượng không được âm'], 400);
         }
 
         if (!$this->warehouseModel->exists($itemId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Dá»¥ng cá»¥ khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Dụng cụ không tồn tại'], 404);
         }
 
         try {
             if ($this->warehouseModel->updateQuantity($itemId, $quantity)) {
-                sendJsonResponse(['success' => true, 'message' => 'Cáº­p nháº­t sá»‘ lÆ°á»£ng thÃ nh cÃ´ng'], 200);
+                sendJsonResponse(['success' => true, 'message' => 'Cập nhật số lượng thành công'], 200);
             }
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi cáº­p nháº­t sá»‘ lÆ°á»£ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi cập nhật số lượng'], 400);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -247,33 +247,33 @@ class WarehouseController {
         $roomAllocations = is_array($input['roomAllocations'] ?? null) ? $input['roomAllocations'] : [];
 
         if (!$itemId) {
-            sendJsonResponse(['success' => false, 'message' => 'Item ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Item ID không được để trống'], 400);
         }
         if ($totalQuantity < 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Tá»•ng sá»‘ lÆ°á»£ng khÃ´ng Ä‘Æ°á»£c Ã¢m'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tổng số lượng không được âm'], 400);
         }
         if (!$this->warehouseModel->exists($itemId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Dá»¥ng cá»¥ khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Dụng cụ không tồn tại'], 404);
         }
 
         $sumAllocated = 0;
         foreach ($roomAllocations as $allocation) {
             $quantity = isset($allocation['quantity']) ? (int)$allocation['quantity'] : 0;
             if ($quantity < 0) {
-                sendJsonResponse(['success' => false, 'message' => 'Sá»‘ lÆ°á»£ng trong phÃ²ng khÃ´ng Ä‘Æ°á»£c Ã¢m'], 400);
+                sendJsonResponse(['success' => false, 'message' => 'Số lượng trong phòng không được âm'], 400);
             }
             $sumAllocated += $quantity;
         }
 
         if ($sumAllocated > $totalQuantity) {
-            sendJsonResponse(['success' => false, 'message' => 'Tá»•ng sá»‘ lÆ°á»£ng trong cÃ¡c phÃ²ng vÆ°á»£t quÃ¡ sá»‘ lÆ°á»£ng trong kho'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tổng số lượng trong các phòng vượt quá số lượng trong kho'], 400);
         }
 
         try {
             $this->warehouseModel->updateDistribution($itemId, $totalQuantity, $roomAllocations);
-            sendJsonResponse(['success' => true, 'message' => 'ÄÃ£ cáº­p nháº­t sá»‘ lÆ°á»£ng vÃ  phÃ¢n bá»• phÃ²ng'], 200);
+            sendJsonResponse(['success' => true, 'message' => 'Đã cập nhật số lượng và phân bổ phòng'], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -288,11 +288,11 @@ class WarehouseController {
         $itemId = $input['itemId'] ?? null;
 
         if (!$itemId) {
-            sendJsonResponse(['success' => false, 'message' => 'Item ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Item ID không được để trống'], 400);
         }
 
         if (!$this->warehouseModel->exists($itemId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Dá»¥ng cá»¥ khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Dụng cụ không tồn tại'], 404);
         }
 
         $allocations = $this->warehouseModel->getRoomAllocations($itemId);
@@ -300,7 +300,7 @@ class WarehouseController {
             sendJsonResponse([
                 'success' => false,
                 'code' => 'ITEM_IN_ROOMS',
-                'message' => 'Hiá»‡n táº¡i Ä‘ang cÃ³ phÃ²ng chá»©a dá»¥ng cá»¥ nÃ y, báº¡n pháº£i xÃ³a nÃ³ khá»i phÃ²ng trÆ°á»›c khi xÃ³a khá»i kho',
+                'message' => 'Hiện tại đang có phòng chứa dụng cụ này, bạn phải xóa nó khỏi phòng trước khi xóa khỏi kho',
                 'rooms' => $allocations,
             ], 409);
         }
@@ -315,11 +315,11 @@ class WarehouseController {
                         unlink($oldFile);
                     }
                 }
-                sendJsonResponse(['success' => true, 'message' => 'XÃ³a dá»¥ng cá»¥ thÃ nh cÃ´ng'], 200);
+                sendJsonResponse(['success' => true, 'message' => 'Xóa dụng cụ thành công'], 200);
             }
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi xÃ³a dá»¥ng cá»¥'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi xóa dụng cụ'], 400);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 

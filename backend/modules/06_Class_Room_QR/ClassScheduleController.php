@@ -88,7 +88,7 @@ class ClassScheduleController {
         $id = $this->model->create($data);
         $this->sendJson([
             'success' => true,
-            'message' => 'Xáº¿p lá»‹ch lá»›p há»c thÃ nh cÃ´ng!',
+            'message' => 'Xếp lịch lớp học thành công!',
             'scheduleId' => $id,
         ], 201);
     }
@@ -100,7 +100,7 @@ class ClassScheduleController {
 
         $id = isset($input['id']) ? (int)$input['id'] : 0;
         if ($id <= 0) {
-            $this->sendJson(['success' => false, 'message' => 'Thiáº¿u ID lá»‹ch há»c cáº§n cáº­p nháº­t'], 400);
+            $this->sendJson(['success' => false, 'message' => 'Thiếu ID lịch học cần cập nhật'], 400);
         }
 
         $validated = $this->validateInput($input);
@@ -129,7 +129,7 @@ class ClassScheduleController {
         $this->model->update($id, $data);
         $this->sendJson([
             'success' => true,
-            'message' => 'Cáº­p nháº­t lá»‹ch lá»›p há»c thÃ nh cÃ´ng!',
+            'message' => 'Cập nhật lịch lớp học thành công!',
         ], 200);
     }
 
@@ -140,11 +140,11 @@ class ClassScheduleController {
 
         $id = isset($input['id']) ? (int)$input['id'] : 0;
         if ($id <= 0) {
-            $this->sendJson(['success' => false, 'message' => 'Thiáº¿u ID lá»‹ch há»c'], 400);
+            $this->sendJson(['success' => false, 'message' => 'Thiếu ID lịch học'], 400);
         }
 
         $this->model->delete($id);
-        $this->sendJson(['success' => true, 'message' => 'ÄÃ£ xÃ³a lá»‹ch lá»›p há»c'], 200);
+        $this->sendJson(['success' => true, 'message' => 'Đã xóa lịch lớp học'], 200);
     }
 
     private function validateInput($input) {
@@ -156,15 +156,15 @@ class ClassScheduleController {
         $endTime = trim((string)($input['endTime'] ?? ''));
 
         if ($className === '' || $roomId <= 0 || $trainerName === '' || $dayOfWeek === '' || $startTime === '' || $endTime === '') {
-            return ['valid' => false, 'message' => 'Vui lÃ²ng nháº­p Ä‘áº§y Ä‘á»§ tÃªn lá»›p, phÃ²ng táº­p, huáº¥n luyá»‡n viÃªn, thá»© vÃ  khung giá»!'];
+            return ['valid' => false, 'message' => 'Vui lòng nhập đầy đủ tên lớp, phòng tập, huấn luyện viên, thứ và khung giờ!'];
         }
 
         if (strtotime($startTime) === false || strtotime($endTime) === false) {
-            return ['valid' => false, 'message' => 'Äá»‹nh dáº¡ng giá» báº¯t Ä‘áº§u hoáº·c káº¿t thÃºc khÃ´ng há»£p lá»‡!'];
+            return ['valid' => false, 'message' => 'Định dạng giờ bắt đầu hoặc kết thúc không hợp lệ!'];
         }
 
         if (strtotime($startTime) >= strtotime($endTime)) {
-            return ['valid' => false, 'message' => 'Giá» káº¿t thÃºc pháº£i lá»›n hÆ¡n giá» báº¯t Ä‘áº§u!'];
+            return ['valid' => false, 'message' => 'Giờ kết thúc phải lớn hơn giờ bắt đầu!'];
         }
 
         return [
@@ -188,6 +188,6 @@ try {
     http_response_code(500);
     echo json_encode([
         'success' => false,
-        'message' => 'Lá»—i há»‡ thá»‘ng: ' . $e->getMessage(),
+        'message' => 'Lỗi hệ thống: ' . $e->getMessage(),
     ], JSON_UNESCAPED_UNICODE);
 }
