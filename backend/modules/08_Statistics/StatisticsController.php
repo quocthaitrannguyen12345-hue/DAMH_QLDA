@@ -1,9 +1,9 @@
-<?php
+﻿<?php
 header("Content-Type: application/json; charset=UTF-8");
 
 require_once __DIR__ . '/../../config/cors.php';
 require_once __DIR__ . "/../../config/database.php";
-require_once __DIR__ . "/../../models/StatisticsModel.php";
+require_once __DIR__ . "/StatisticsModel.php";
 
 enableCORS();
 
@@ -26,13 +26,13 @@ try {
     });
     
     switch ($action) {
-        // TỔNG QUAN HỆ THỐNG
+        // Tá»”NG QUAN Há»† THá»NG
         case 'system-overview':
             $data = $stats->getSystemOverview();
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // THỐNG KÊ DOANH THU
+        // THá»NG KÃŠ DOANH THU
         case 'revenue-by-day':
             $days = $_GET['days'] ?? 30;
             $data = $stats->getRevenueByDay($days);
@@ -73,7 +73,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // QUẢN LÝ ĐƠN HÀNG
+        // QUáº¢N LÃ ÄÆ N HÃ€NG
         case 'orders-by-status':
             $data = $stats->getOrdersByStatus();
             echo json_encode(["success" => true, "data" => $data]);
@@ -85,7 +85,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // NGƯỜI DÙNG
+        // NGÆ¯á»œI DÃ™NG
         case 'users-by-role':
             $data = $stats->getUsersByRole();
             echo json_encode(["success" => true, "data" => $data]);
@@ -97,7 +97,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // HỘI VIÊN (MEMBERSHIP)
+        // Há»˜I VIÃŠN (MEMBERSHIP)
         case 'membership-status':
             $data = $stats->getMembershipStatus();
             echo json_encode(["success" => true, "data" => $data]);
@@ -114,7 +114,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // PHÒNG TẬP
+        // PHÃ’NG Táº¬P
         case 'checkins-by-room':
             $data = $stats->getCheckinsByRoom();
             echo json_encode(["success" => true, "data" => $data]);
@@ -126,7 +126,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // SẢN PHẨM
+        // Sáº¢N PHáº¨M
         case 'top-selling-products':
             $limit = $_GET['limit'] ?? 10;
             $data = $stats->getTopSellingProducts($limit);
@@ -180,3 +180,4 @@ try {
     ]);
 }
 ?>
+

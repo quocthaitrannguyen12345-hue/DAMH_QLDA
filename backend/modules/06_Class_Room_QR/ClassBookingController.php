@@ -1,11 +1,11 @@
-<?php
+﻿<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
 require_once(__DIR__ . '/../../config/mail_helper.php');
-require_once(__DIR__ . '/../../models/ClassBookingModel.php');
-require_once(__DIR__ . '/../../models/UserModel.php');
-require_once(__DIR__ . '/../../models/ServiceModel.php');
+require_once(__DIR__ . '/ClassBookingModel.php');
+require_once(__DIR__ . '/../02_User/UserModel.php');
+require_once(__DIR__ . '/../05_Service_Membership/ServiceModel.php');
 
 enableCORS();
 
@@ -45,7 +45,7 @@ class ClassBookingController {
 
         $userId = isset($_GET['userId']) ? (int)$_GET['userId'] : 0;
         if ($userId <= 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Thiếu userId'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Thiáº¿u userId'], 400);
         }
 
         $bookings = $this->model->getByUser($userId);
@@ -66,10 +66,10 @@ class ClassBookingController {
         $bookingCode = trim((string)($input['bookingCode'] ?? ''));
 
         if ($userId <= 0 || $roomId <= 0 || $className === '' || $bookingCode === '') {
-            sendJsonResponse(['success' => false, 'message' => 'Thông tin đăng ký lớp không hợp lệ'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'ThÃ´ng tin Ä‘Äƒng kÃ½ lá»›p khÃ´ng há»£p lá»‡'], 400);
         }
 
-        // QW-52: Kiểm tra gói tập còn hạn trước khi cho phép đăng ký buổi học
+        // QW-52: Kiá»ƒm tra gÃ³i táº­p cÃ²n háº¡n trÆ°á»›c khi cho phÃ©p Ä‘Äƒng kÃ½ buá»•i há»c
         $activeService = $this->serviceModel->getUserService($userId);
         if (!$activeService) {
             $latestService = $this->serviceModel->getLatestUserService($userId);
@@ -77,13 +77,13 @@ class ClassBookingController {
                 sendJsonResponse([
                     'success' => false,
                     'code' => 'PACKAGE_EXPIRED',
-                    'message' => "Gói tập {$latestService['package_name']} của bạn đã hết hạn ngày {$latestService['end_date']}. Vui lòng gia hạn gói tập để đăng ký buổi học!",
+                    'message' => "GÃ³i táº­p {$latestService['package_name']} cá»§a báº¡n Ä‘Ã£ háº¿t háº¡n ngÃ y {$latestService['end_date']}. Vui lÃ²ng gia háº¡n gÃ³i táº­p Ä‘á»ƒ Ä‘Äƒng kÃ½ buá»•i há»c!",
                 ], 403);
             }
             sendJsonResponse([
                 'success' => false,
                 'code' => 'NO_ACTIVE_PACKAGE',
-                'message' => 'Bạn chưa có gói hội viên đang hoạt động. Vui lòng đăng ký gói tập trước khi đặt buổi học!',
+                'message' => 'Báº¡n chÆ°a cÃ³ gÃ³i há»™i viÃªn Ä‘ang hoáº¡t Ä‘á»™ng. Vui lÃ²ng Ä‘Äƒng kÃ½ gÃ³i táº­p trÆ°á»›c khi Ä‘áº·t buá»•i há»c!',
             ], 403);
         }
 
@@ -92,7 +92,7 @@ class ClassBookingController {
             sendJsonResponse([
                 'success' => true,
                 'alreadyRegistered' => true,
-                'message' => 'Bạn đã đăng ký lớp học này rồi',
+                'message' => 'Báº¡n Ä‘Ã£ Ä‘Äƒng kÃ½ lá»›p há»c nÃ y rá»“i',
                 'bookingId' => (int)$existing['id'],
                 'bookingCode' => $existing['booking_code'],
             ], 200);
@@ -119,8 +119,8 @@ class ClassBookingController {
         sendJsonResponse([
             'success' => true,
             'message' => $emailSent
-                ? 'Đăng ký buổi học thành công! Đã gửi email xác nhận tới hộp thư của bạn.'
-                : 'Đăng ký buổi học thành công',
+                ? 'ÄÄƒng kÃ½ buá»•i há»c thÃ nh cÃ´ng! ÄÃ£ gá»­i email xÃ¡c nháº­n tá»›i há»™p thÆ° cá»§a báº¡n.'
+                : 'ÄÄƒng kÃ½ buá»•i há»c thÃ nh cÃ´ng',
             'bookingId' => $id,
             'bookingCode' => $bookingCode,
             'emailSent' => $emailSent,
@@ -134,39 +134,39 @@ class ClassBookingController {
             return false;
         }
 
-        $memberName = !empty($user['full_name']) ? $user['full_name'] : ($user['username'] ?? 'Hội viên');
+        $memberName = !empty($user['full_name']) ? $user['full_name'] : ($user['username'] ?? 'Há»™i viÃªn');
         $safeMember = htmlspecialchars((string)$memberName, ENT_QUOTES, 'UTF-8');
         $safeClass = htmlspecialchars((string)$booking['class_name'], ENT_QUOTES, 'UTF-8');
         $safeTrainer = htmlspecialchars((string)($booking['trainer'] ?: 'HLV THREEYOGA'), ENT_QUOTES, 'UTF-8');
-        $safeSchedule = htmlspecialchars((string)($booking['schedule'] ?: 'Theo lịch tuần'), ENT_QUOTES, 'UTF-8');
-        $safeTime = htmlspecialchars((string)($booking['time_slot'] ?: 'Theo khung giờ lớp'), ENT_QUOTES, 'UTF-8');
+        $safeSchedule = htmlspecialchars((string)($booking['schedule'] ?: 'Theo lá»‹ch tuáº§n'), ENT_QUOTES, 'UTF-8');
+        $safeTime = htmlspecialchars((string)($booking['time_slot'] ?: 'Theo khung giá» lá»›p'), ENT_QUOTES, 'UTF-8');
         $safeCode = htmlspecialchars((string)$booking['booking_code'], ENT_QUOTES, 'UTF-8');
 
-        $subject = '[THREEYOGA] Xác nhận đăng ký buổi học - ' . $booking['class_name'];
+        $subject = '[THREEYOGA] XÃ¡c nháº­n Ä‘Äƒng kÃ½ buá»•i há»c - ' . $booking['class_name'];
         $htmlBody = "
             <div style=\"font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 22px; border: 1px solid #e5e7eb; border-radius: 12px; color: #111827;\">
-                <h2 style=\"color: #7c3aed; margin-top: 0;\">THREEYOGA – Xác nhận đăng ký buổi học</h2>
-                <p>Xin chào <strong>{$safeMember}</strong>,</p>
-                <p>Bạn đã đăng ký buổi học tại <strong>THREEYOGA</strong> thành công. Thông tin chi tiết:</p>
+                <h2 style=\"color: #7c3aed; margin-top: 0;\">THREEYOGA â€“ XÃ¡c nháº­n Ä‘Äƒng kÃ½ buá»•i há»c</h2>
+                <p>Xin chÃ o <strong>{$safeMember}</strong>,</p>
+                <p>Báº¡n Ä‘Ã£ Ä‘Äƒng kÃ½ buá»•i há»c táº¡i <strong>THREEYOGA</strong> thÃ nh cÃ´ng. ThÃ´ng tin chi tiáº¿t:</p>
                 <table style=\"width: 100%; border-collapse: collapse; margin: 16px 0; background: #f9fafb; border-radius: 8px;\">
                     <tr>
-                        <td style=\"padding: 10px 14px; color: #6b7280; width: 38%;\">Tên lớp học:</td>
+                        <td style=\"padding: 10px 14px; color: #6b7280; width: 38%;\">TÃªn lá»›p há»c:</td>
                         <td style=\"padding: 10px 14px; font-weight: bold;\">{$safeClass}</td>
                     </tr>
                     <tr>
-                        <td style=\"padding: 10px 14px; color: #6b7280;\">Khung giờ:</td>
+                        <td style=\"padding: 10px 14px; color: #6b7280;\">Khung giá»:</td>
                         <td style=\"padding: 10px 14px; font-weight: bold;\">{$safeTime} ({$safeSchedule})</td>
                     </tr>
                     <tr>
-                        <td style=\"padding: 10px 14px; color: #6b7280;\">Huấn luyện viên:</td>
+                        <td style=\"padding: 10px 14px; color: #6b7280;\">Huáº¥n luyá»‡n viÃªn:</td>
                         <td style=\"padding: 10px 14px;\">{$safeTrainer}</td>
                     </tr>
                     <tr>
-                        <td style=\"padding: 10px 14px; color: #6b7280;\">Mã đăng ký:</td>
+                        <td style=\"padding: 10px 14px; color: #6b7280;\">MÃ£ Ä‘Äƒng kÃ½:</td>
                         <td style=\"padding: 10px 14px; font-family: monospace; font-size: 16px; font-weight: bold; color: #7c3aed;\">{$safeCode}</td>
                     </tr>
                 </table>
-                <p style=\"color: #4b5563; font-size: 14px;\">Vui lòng mang theo mã đăng ký hoặc mã QR trên trang cá nhân khi đến phòng tập để điểm danh vào lớp.</p>
+                <p style=\"color: #4b5563; font-size: 14px;\">Vui lÃ²ng mang theo mÃ£ Ä‘Äƒng kÃ½ hoáº·c mÃ£ QR trÃªn trang cÃ¡ nhÃ¢n khi Ä‘áº¿n phÃ²ng táº­p Ä‘á»ƒ Ä‘iá»ƒm danh vÃ o lá»›p.</p>
             </div>
         ";
 
@@ -189,17 +189,18 @@ class ClassBookingController {
         $roomId = isset($input['roomId']) ? (int)$input['roomId'] : 0;
 
         if ($userId <= 0 || $roomId <= 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Thiếu thông tin hủy buổi học'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Thiáº¿u thÃ´ng tin há»§y buá»•i há»c'], 400);
         }
 
         $affected = $this->model->cancelBooking($userId, $roomId);
         sendJsonResponse([
             'success' => true,
             'cancelled' => $affected > 0,
-            'message' => 'Đã hủy đăng ký buổi học',
+            'message' => 'ÄÃ£ há»§y Ä‘Äƒng kÃ½ buá»•i há»c',
         ], 200);
     }
 }
 
 $controller = new ClassBookingController();
 $controller->handleRequest();
+

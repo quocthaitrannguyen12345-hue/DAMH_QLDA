@@ -1,10 +1,10 @@
-<?php
+﻿<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
 require_once(__DIR__ . '/../../config/mail_helper.php');
-require_once(__DIR__ . '/../../models/UserModel.php');
-require_once(__DIR__ . '/../../models/ServiceModel.php');
+require_once(__DIR__ . '/../02_User/UserModel.php');
+require_once(__DIR__ . '/../05_Service_Membership/ServiceModel.php');
 
 enableCORS();
 
@@ -33,7 +33,7 @@ class AuthController {
         }
     }
 
-    // Hàm đăng nhập (hỗ trợ cả Email hoặc Username)
+    // HÃ m Ä‘Äƒng nháº­p (há»— trá»£ cáº£ Email hoáº·c Username)
     public function login($input = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
@@ -44,28 +44,28 @@ class AuthController {
         }
         
         if (empty($input['email']) || empty($input['password'])) {
-            sendJsonResponse(['success' => false, 'message' => 'Email/Tên đăng nhập và mật khẩu không được để trống'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Email/TÃªn Ä‘Äƒng nháº­p vÃ  máº­t kháº©u khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
         }
 
         $identifier = trim($input['email']);
         $password = trim($input['password']);
 
-        // Tìm user theo email trước, nếu không có thì tìm theo username
+        // TÃ¬m user theo email trÆ°á»›c, náº¿u khÃ´ng cÃ³ thÃ¬ tÃ¬m theo username
         $user = $this->userModel->findByEmail($identifier);
         if (!$user) {
             $user = $this->userModel->findByUsername($identifier);
         }
 
         if (!$user) {
-            sendJsonResponse(['success' => false, 'message' => 'Tài khoản hoặc Email không tồn tại'], 401);
+            sendJsonResponse(['success' => false, 'message' => 'TÃ i khoáº£n hoáº·c Email khÃ´ng tá»“n táº¡i'], 401);
         }
 
-        // Kiểm tra mật khẩu
+        // Kiá»ƒm tra máº­t kháº©u
         if (!password_verify($password, $user['password'])) {
-            sendJsonResponse(['success' => false, 'message' => 'Mật khẩu không đúng'], 401);
+            sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u khÃ´ng Ä‘Ãºng'], 401);
         }
 
-        // QW-52: Tự động kiểm tra và chuyển gói quá hạn sang status = 'expired' khi đăng nhập
+        // QW-52: Tá»± Ä‘á»™ng kiá»ƒm tra vÃ  chuyá»ƒn gÃ³i quÃ¡ háº¡n sang status = 'expired' khi Ä‘Äƒng nháº­p
         try {
             $svcModel = new \Models\ServiceModel($this->conn);
             $svcModel->expireOverdueServices((int)$user['id']);
@@ -87,7 +87,7 @@ class AuthController {
         
         sendJsonResponse([
             'success' => true,
-            'message' => 'Đăng nhập thành công, đang chuyển hướng...',
+            'message' => 'ÄÄƒng nháº­p thÃ nh cÃ´ng, Ä‘ang chuyá»ƒn hÆ°á»›ng...',
             'user' => $user
         ], 200);
     }
@@ -113,19 +113,19 @@ class AuthController {
         return $value === '1' || $value === 'true';
     }
 
-    // Gửi mã xác nhận 6 số qua PHPMailer + Gmail SMTP (backend/config/mail_helper.php).
-    // Khi chạy local, đặt MAIL_DEBUG_LOG=1 trong backend/.env để ghi mã vào backend/logs/reset_mail.log.
+    // Gá»­i mÃ£ xÃ¡c nháº­n 6 sá»‘ qua PHPMailer + Gmail SMTP (backend/config/mail_helper.php).
+    // Khi cháº¡y local, Ä‘áº·t MAIL_DEBUG_LOG=1 trong backend/.env Ä‘á»ƒ ghi mÃ£ vÃ o backend/logs/reset_mail.log.
     private function deliverResetCode($email, $code) {
-        $subject = '[THREEYOGA] Mã xác nhận đặt lại mật khẩu';
+        $subject = '[THREEYOGA] MÃ£ xÃ¡c nháº­n Ä‘áº·t láº¡i máº­t kháº©u';
         $htmlBody = "
             <div style=\"font-family: Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;\">
-                <h2 style=\"color: #7c3aed; margin-top: 0;\">THREEYOGA – Khôi phục mật khẩu</h2>
-                <p>Xin chào,</p>
-                <p>Mã xác nhận đặt lại mật khẩu của bạn là:</p>
+                <h2 style=\"color: #7c3aed; margin-top: 0;\">THREEYOGA â€“ KhÃ´i phá»¥c máº­t kháº©u</h2>
+                <p>Xin chÃ o,</p>
+                <p>MÃ£ xÃ¡c nháº­n Ä‘áº·t láº¡i máº­t kháº©u cá»§a báº¡n lÃ :</p>
                 <div style=\"font-size: 28px; font-weight: bold; letter-spacing: 6px; color: #111827; background: #f3f4f6; padding: 14px 20px; text-align: center; border-radius: 8px; margin: 16px 0;\">
                     {$code}
                 </div>
-                <p style=\"color: #4b5563; font-size: 14px;\">Mã có hiệu lực trong <strong>15 phút</strong>. Nếu bạn không yêu cầu đặt lại mật khẩu, vui lòng bỏ qua email này.</p>
+                <p style=\"color: #4b5563; font-size: 14px;\">MÃ£ cÃ³ hiá»‡u lá»±c trong <strong>15 phÃºt</strong>. Náº¿u báº¡n khÃ´ng yÃªu cáº§u Ä‘áº·t láº¡i máº­t kháº©u, vui lÃ²ng bá» qua email nÃ y.</p>
             </div>
         ";
         $plainBody = "Ma xac nhan dat lai mat khau THREEYOGA cua ban la: {$code}\nMa co hieu luc trong 15 phut. Neu ban khong yeu cau, vui long bo qua email nay.";
@@ -151,7 +151,7 @@ class AuthController {
         return $user;
     }
 
-    // Bước 1: yêu cầu mã xác nhận. Luôn trả cùng một thông báo để không lộ email nào tồn tại.
+    // BÆ°á»›c 1: yÃªu cáº§u mÃ£ xÃ¡c nháº­n. LuÃ´n tráº£ cÃ¹ng má»™t thÃ´ng bÃ¡o Ä‘á»ƒ khÃ´ng lá»™ email nÃ o tá»“n táº¡i.
     public function forgotPassword($input = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
@@ -162,18 +162,18 @@ class AuthController {
 
         $identifier = trim((string)($input['identifier'] ?? $input['email'] ?? ''));
         if ($identifier === '') {
-            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập email hoặc tên đăng nhập'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Vui lÃ²ng nháº­p email hoáº·c tÃªn Ä‘Äƒng nháº­p'], 400);
         }
 
         $this->ensureResetTable();
         $user = $this->findAccount($identifier);
 
         if ($user) {
-            // Giới hạn: tối đa 3 yêu cầu trong 15 phút cho mỗi tài khoản
+            // Giá»›i háº¡n: tá»‘i Ä‘a 3 yÃªu cáº§u trong 15 phÃºt cho má»—i tÃ i khoáº£n
             $cnt = $this->conn->prepare("SELECT COUNT(*) FROM password_resets WHERE account_id = :id AND created_at > (NOW() - INTERVAL 15 MINUTE)");
             $cnt->execute([':id' => $user['id']]);
             if ((int)$cnt->fetchColumn() < 3) {
-                // Vô hiệu các mã cũ chưa dùng của tài khoản này
+                // VÃ´ hiá»‡u cÃ¡c mÃ£ cÅ© chÆ°a dÃ¹ng cá»§a tÃ i khoáº£n nÃ y
                 $this->conn->prepare("UPDATE password_resets SET used = 1 WHERE account_id = :id AND used = 0")->execute([':id' => $user['id']]);
                 $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
                 $ins = $this->conn->prepare("INSERT INTO password_resets (account_id, code_hash, expires_at) VALUES (:id, :hash, (NOW() + INTERVAL 15 MINUTE))");
@@ -184,11 +184,11 @@ class AuthController {
 
         sendJsonResponse([
             'success' => true,
-            'message' => 'Nếu tài khoản tồn tại, mã xác nhận gồm 6 số đã được gửi tới email đăng ký. Mã có hiệu lực 15 phút.'
+            'message' => 'Náº¿u tÃ i khoáº£n tá»“n táº¡i, mÃ£ xÃ¡c nháº­n gá»“m 6 sá»‘ Ä‘Ã£ Ä‘Æ°á»£c gá»­i tá»›i email Ä‘Äƒng kÃ½. MÃ£ cÃ³ hiá»‡u lá»±c 15 phÃºt.'
         ], 200);
     }
 
-    // Bước 2: nhập mã xác nhận + mật khẩu mới.
+    // BÆ°á»›c 2: nháº­p mÃ£ xÃ¡c nháº­n + máº­t kháº©u má»›i.
     public function resetPassword($input = null) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
@@ -201,16 +201,16 @@ class AuthController {
         $code = trim((string)($input['code'] ?? ''));
         $newPassword = trim((string)($input['newPassword'] ?? ''));
         $confirmPassword = trim((string)($input['confirmPassword'] ?? ''));
-        $invalid = 'Mã xác nhận không đúng hoặc đã hết hạn';
+        $invalid = 'MÃ£ xÃ¡c nháº­n khÃ´ng Ä‘Ãºng hoáº·c Ä‘Ã£ háº¿t háº¡n';
 
         if ($identifier === '' || $code === '' || $newPassword === '' || $confirmPassword === '') {
-            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập đầy đủ thông tin'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Vui lÃ²ng nháº­p Ä‘áº§y Ä‘á»§ thÃ´ng tin'], 400);
         }
         if (strlen($newPassword) < 6) {
-            sendJsonResponse(['success' => false, 'message' => 'Mật khẩu mới phải có ít nhất 6 ký tự'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u má»›i pháº£i cÃ³ Ã­t nháº¥t 6 kÃ½ tá»±'], 400);
         }
         if ($newPassword !== $confirmPassword) {
-            sendJsonResponse(['success' => false, 'message' => 'Mật khẩu xác nhận không khớp'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u xÃ¡c nháº­n khÃ´ng khá»›p'], 400);
         }
 
         $this->ensureResetTable();
@@ -236,9 +236,10 @@ class AuthController {
         $upd->execute([':password' => password_hash($newPassword, PASSWORD_DEFAULT), ':id' => $user['id']]);
         $this->conn->prepare("UPDATE password_resets SET used = 1 WHERE account_id = :id")->execute([':id' => $user['id']]);
 
-        sendJsonResponse(['success' => true, 'message' => 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.'], 200);
+        sendJsonResponse(['success' => true, 'message' => 'Äáº·t láº¡i máº­t kháº©u thÃ nh cÃ´ng! Báº¡n cÃ³ thá»ƒ Ä‘Äƒng nháº­p báº±ng máº­t kháº©u má»›i.'], 200);
     }
 }
 $authController = new AuthController();
 $authController->handleRequest();
 ?>
+
