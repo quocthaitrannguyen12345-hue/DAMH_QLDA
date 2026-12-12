@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../config/env_loader.php';
 // MoMo payment gateway for service package subscriptions
 // NOTE: No DB record is created here. DB insert happens only on confirmed payment in the callback.
 
@@ -22,9 +23,9 @@ if (!$input || !isset($input['amount'], $input['userId'], $input['packageId'], $
 // ===== GỌI MOMO API (không ghi DB) =====
 
 $endpoint    = "https://test-payment.momo.vn/v2/gateway/api/create";
-$partnerCode = "MOMOBKUN20180529";
-$accessKey   = "klm05TvNBzhg7h7j";
-$secretKey   = "at67qH6mk8w5Y1nAyMoYKMWACiEi2bsa";
+$partnerCode = "($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '')";
+$accessKey   = ($_ENV['MOMO_ACCESS_KEY'] ?? getenv('MOMO_ACCESS_KEY') ?: '');
+$secretKey   = ($_ENV['MOMO_SECRET_KEY'] ?? getenv('MOMO_SECRET_KEY') ?: '');
 
 $requestId   = time();
 $momoOrderId = "SVC_" . $input['userId'] . "_" . $input['packageId'] . "_" . $requestId;
