@@ -40,6 +40,9 @@ class Database {
                 $this->ensureHealthProfileColumns($pdo);
             }
 
+            // Bổ sung cột số buổi cho gói hội viên (QW-56) nếu database tạo từ phiên bản cũ
+            $this->ensureMembershipSessionColumns($pdo);
+
             $this->conn = $pdo;
         } catch (PDOException $exception) {
             error_log("Database connection error: " . $exception->getMessage());
@@ -85,6 +88,37 @@ class Database {
             }
         } catch (Exception $e) {
             // Ignore schema check error
+        }
+    }
+
+    /**
+     * Tự động bổ sung cột số buổi cho gói hội viên (QW-56):
+     * - service_packages.sessions: số buổi của gói (999 = không giới hạn)
+     * - user_services.remaining_sessions: số buổi còn lại của hội viên
+     * Dùng cho database đã tạo trước khi có chức năng trừ buổi.
+     */
+    private function ensureMembershipSessionColumns(PDO $pdo) {
+        try {
+            $hasTable = function ($table) use ($pdo) {
+                $stmt = $pdo->query("SHOW TABLES LIKE " . $pdo->quote($table));
+                return $stmt && $stmt->rowCount() > 0;
+            };
+            $hasColumn = function ($table, $column) use ($pdo) {
+                $stmt = $pdo->query("SHOW COLUMNS FROM `" . $table . "` LIKE " . $pdo->quote($column));
+                return $stmt && $stmt->rowCount() > 0;
+            };
+
+            if ($hasTable('service_packages') && !$hasColumn('service_packages', 'sessions')) {
+                $pdo->exec("ALTER TABLE `service_packages` ADD COLUMN `sessions` INT NOT NULL DEFAULT 12 COMMENT 'Số buổi tập của gói (999 = không giới hạn)' AFTER `duration_days`");
+                $pdo->exec("UPDATE `service_packages` SET `sessions` = CASE `id` WHEN 1 THEN 8 WHEN 2 THEN 16 WHEN 3 THEN 999 ELSE `sessions` END");
+            }
+
+            if ($hasTable('user_services') && !$hasColumn('user_services', 'remaining_sessions')) {
+                $pdo->exec("ALTER TABLE `user_services` ADD COLUMN `remaining_sessions` INT NOT NULL DEFAULT 0 COMMENT 'Số buổi còn lại' AFTER `end_date`");
+                $pdo->exec("UPDATE `user_services` us JOIN `service_packages` sp ON sp.id = us.package_id SET us.remaining_sessions = sp.sessions WHERE us.status = 'active'");
+            }
+        } catch (Exception $e) {
+            error_log("Schema check (membership sessions) error: " . $e->getMessage());
         }
     }
 

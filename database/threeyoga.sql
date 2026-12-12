@@ -226,14 +226,15 @@ CREATE TABLE IF NOT EXISTS `service_packages` (
   `name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `price` decimal(12,2) NOT NULL DEFAULT '0.00',
   `duration_days` int NOT NULL DEFAULT '30' COMMENT 'Số ngày hiệu lực của gói',
+  `sessions` int NOT NULL DEFAULT '12' COMMENT 'Số buổi tập của gói (999 = không giới hạn)',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO `service_packages` (`id`, `name`, `price`, `duration_days`, `created_at`) VALUES
-  (1, 'Khởi đầu', 590000.00, 30, '2026-04-23 10:01:54'),
-  (2, 'Cân bằng', 990000.00, 30, '2026-04-23 10:01:54'),
-  (3, 'Bứt phá', 1490000.00, 30, '2026-04-23 10:01:54');
+INSERT IGNORE INTO `service_packages` (`id`, `name`, `price`, `duration_days`, `sessions`, `created_at`) VALUES
+  (1, 'Khởi đầu', 590000.00, 30, 8, '2026-04-23 10:01:54'),
+  (2, 'Cân bằng', 990000.00, 30, 16, '2026-04-23 10:01:54'),
+  (3, 'Bứt phá', 1490000.00, 30, 999, '2026-04-23 10:01:54');
 
 CREATE TABLE IF NOT EXISTS `user_services` (
   `id` int NOT NULL AUTO_INCREMENT,
@@ -241,6 +242,7 @@ CREATE TABLE IF NOT EXISTS `user_services` (
   `package_id` int NOT NULL COMMENT 'FK → service_packages.id',
   `start_date` date NOT NULL,
   `end_date` date NOT NULL,
+  `remaining_sessions` int NOT NULL DEFAULT '0' COMMENT 'Số buổi còn lại',
   `status` enum('active','expired') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -301,4 +303,3 @@ CREATE TABLE IF NOT EXISTS `wishlists` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
-
