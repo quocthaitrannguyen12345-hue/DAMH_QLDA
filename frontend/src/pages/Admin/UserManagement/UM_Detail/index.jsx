@@ -12,6 +12,13 @@ export default function UM_Detail() {
   const [loading, setLoading] = useState(true);
   const [notification, setNotification] = useState(null);
 
+  // QW-51: chỉnh sửa hồ sơ, gói đang dùng, lịch sử đăng ký lớp
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ phone: "", address: "" });
+  const [service, setService] = useState(null);
+  const [bookings, setBookings] = useState([]);
+
   // Fetch user detail
   useEffect(() => {
     const fetchUserDetail = async () => {
@@ -59,6 +66,62 @@ export default function UM_Detail() {
 
     fetchUserDetail();
   }, [username, navigate]);
+
+  // QW-51: khi có user → điền form, lấy gói đang dùng và lịch sử đăng ký lớp
+  useEffect(() => {
+    if (!user?.id) return;
+    setForm({ phone: user.phone || "", address: user.address || "" });
+
+    api
+      .get("ServiceController.php", { params: { action: "getUserService", userId: user.id } })
+      .then((res) => setService(res.data?.success ? res.data.service || null : null))
+      .catch(() => setService(null));
+
+    api
+      .get("ClassBookingController.php", { params: { action: "getMyBookings", userId: user.id } })
+      .then((res) => setBookings(res.data?.success && Array.isArray(res.data.bookings) ? res.data.bookings : []))
+      .catch(() => setBookings([]));
+  }, [user?.id]);
+
+  const formatDate = (value) => {
+    if (!value) return "-";
+    const [y, m, d] = String(value).slice(0, 10).split("-");
+    return `${d}/${m}/${y}`;
+  };
+
+  const handleSave = async () => {
+    const phone = form.phone.trim();
+    if (phone && !/^0\d{9}$/.test(phone)) {
+      setNotification({ message: "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0", type: "error" });
+      return;
+    }
+    setSaving(true);
+    try {
+      const token = localStorage.getItem("authToken") || "temp-token";
+      const response = await api.post(
+        "UserController.php",
+        { action: "update", userId: user.id, phone, address: form.address.trim() },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (response.data.success) {
+        setUser({ ...user, phone, address: form.address.trim() });
+        setEditing(false);
+        setNotification({ message: "Đã cập nhật hồ sơ hội viên", type: "success" });
+      } else {
+        setNotification({ message: response.data.message || "Cập nhật thất bại", type: "error" });
+      }
+    } catch (error) {
+      setNotification({
+        message: error.response?.data?.message || "Lỗi kết nối server",
+        type: "error",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputClass =
+    "w-full px-4 py-2 rounded-lg bg-gray-900 border border-gray-600 text-white focus:outline-none focus:border-red-500";
 
   const defaultUserImage = "/images/error/user.png";
 
@@ -152,9 +215,18 @@ export default function UM_Detail() {
                 <label className="block text-sm font-medium text-gray-400 mb-2">
                   Số điện thoại
                 </label>
-                <p className="text-lg text-white font-semibold">
-                  {user.phone || "Chưa cập nhật"}
-                </p>
+                {editing ? (
+                  <input
+                    className={inputClass}
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    placeholder="VD: 0901234567"
+                  />
+                ) : (
+                  <p className="text-lg text-white font-semibold">
+                    {user.phone || "Chưa cập nhật"}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -163,9 +235,18 @@ export default function UM_Detail() {
               <label className="block text-sm font-medium text-gray-400 mb-2">
                 Địa chỉ
               </label>
-              <p className="text-lg text-white font-semibold">
-                {user.address || "Chưa cập nhật"}
-              </p>
+              {editing ? (
+                <input
+                  className={inputClass}
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  placeholder="Địa chỉ hội viên"
+                />
+              ) : (
+                <p className="text-lg text-white font-semibold">
+                  {user.address || "Chưa cập nhật"}
+                </p>
+              )}
             </div>
 
             {/* Row 4: Quyền hạn - Ngày tạo */}
@@ -192,6 +273,74 @@ export default function UM_Detail() {
               </div>
             </div>
 
+            {/* QW-51: Gói đang dùng */}
+            <div className="pt-6 border-t border-gray-700">
+              <h2 className="text-xl font-bold text-white mb-4">Gói đang dùng</h2>
+              {service ? (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="rounded-lg bg-gray-900 p-4">
+                    <p className="text-sm text-gray-400">Tên gói</p>
+                    <p className="text-lg font-bold text-yellow-400">Gói {service.package_name}</p>
+                  </div>
+                  <div className="rounded-lg bg-gray-900 p-4">
+                    <p className="text-sm text-gray-400">Ngày bắt đầu</p>
+                    <p className="text-lg font-bold text-white">{formatDate(service.start_date)}</p>
+                  </div>
+                  <div className="rounded-lg bg-gray-900 p-4">
+                    <p className="text-sm text-gray-400">Ngày kết thúc</p>
+                    <p className="text-lg font-bold text-white">{formatDate(service.end_date)}</p>
+                  </div>
+                  <div className="rounded-lg bg-gray-900 p-4">
+                    <p className="text-sm text-gray-400">Số buổi còn lại</p>
+                    <p className="text-lg font-bold text-white">
+                      {Number(service.sessions) >= 999
+                        ? "Không giới hạn"
+                        : service.remaining_sessions != null
+                        ? `${service.remaining_sessions}${service.sessions ? ` / ${service.sessions}` : ""} buổi`
+                        : "-"}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-gray-400">Hội viên chưa có gói đang hoạt động.</p>
+              )}
+            </div>
+
+            {/* QW-51: Lịch sử đăng ký lớp */}
+            <div className="pt-6 border-t border-gray-700">
+              <h2 className="text-xl font-bold text-white mb-4">
+                Lịch sử đăng ký lớp ({bookings.length})
+              </h2>
+              {bookings.length === 0 ? (
+                <p className="text-gray-400">Hội viên chưa đăng ký lớp nào.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="text-gray-400 border-b border-gray-700">
+                      <tr>
+                        <th className="py-2 pr-4">Lớp</th>
+                        <th className="py-2 pr-4">HLV</th>
+                        <th className="py-2 pr-4">Lịch</th>
+                        <th className="py-2 pr-4">Mã đăng ký</th>
+                        <th className="py-2">Ngày đăng ký</th>
+                      </tr>
+                    </thead>
+                    <tbody className="text-white">
+                      {bookings.map((b) => (
+                        <tr key={b.id} className="border-b border-gray-700/60">
+                          <td className="py-2 pr-4 font-semibold">{b.class_name}</td>
+                          <td className="py-2 pr-4">{b.trainer || "-"}</td>
+                          <td className="py-2 pr-4">{[b.schedule, b.time_slot].filter(Boolean).join(" • ") || "-"}</td>
+                          <td className="py-2 pr-4 font-mono text-xs">{b.booking_code}</td>
+                          <td className="py-2">{formatDate(b.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
             {/* Action Buttons */}
             <div className="flex gap-3 mt-8 pt-6 border-t border-gray-700">
               <button
@@ -200,6 +349,33 @@ export default function UM_Detail() {
               >
                 Quay lại
               </button>
+              {editing ? (
+                <>
+                  <button
+                    onClick={() => {
+                      setEditing(false);
+                      setForm({ phone: user.phone || "", address: user.address || "" });
+                    }}
+                    className="flex-1 py-3 bg-gray-600 hover:bg-gray-500 text-white font-bold rounded-lg transition"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="flex-1 py-3 bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold rounded-lg transition"
+                  >
+                    {saving ? "Đang lưu..." : "Lưu thay đổi"}
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => setEditing(true)}
+                  className="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg transition"
+                >
+                  Chỉnh sửa hồ sơ
+                </button>
+              )}
             </div>
           </div>
         </div>
