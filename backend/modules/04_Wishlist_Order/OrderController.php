@@ -240,9 +240,9 @@ function cleanupPendingOrders() {
 
 //         $endpoint = "https://test-payment.momo.vn/v2/gateway/api/create";
 
-//         $partnerCode = "MOMOBKUN20180529";
-//         $accessKey = "klm05TvNBzhg7h7j";
-//         $secretKey = "at67qH6mk8w5Y1nAyMoYKMWACiEi2bsa";
+//         $partnerCode = "($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '')";
+//         $accessKey = ($_ENV['MOMO_ACCESS_KEY'] ?? getenv('MOMO_ACCESS_KEY') ?: '');
+//         $secretKey = ($_ENV['MOMO_SECRET_KEY'] ?? getenv('MOMO_SECRET_KEY') ?: '');
 
 //         $requestId = time() . "";
 //         $orderIdStr = "MOMO_" . $orderId;
