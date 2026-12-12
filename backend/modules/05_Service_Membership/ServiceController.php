@@ -37,6 +37,7 @@ try {
         case 'deleteService':           deleteService();           break;
         case 'getPaymentHistory':      getPaymentHistory();        break;
         case 'getUsageStats':          getUsageStats();            break;
+        case 'expireOverdue':          expireOverdue();            break;
         default:
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => 'Invalid action']);
@@ -189,7 +190,12 @@ function getUserService() {
         return;
     }
     $service = $serviceModel->getUserService($userId);
-    echo json_encode(['success' => true, 'service' => $service]);
+    $latestService = $serviceModel->getLatestUserService($userId);
+    echo json_encode([
+        'success' => true,
+        'service' => $service,
+        'latestService' => $latestService,
+    ]);
 }
 
 function createActive() {
@@ -312,4 +318,14 @@ function getUsageStats() {
     global $serviceModel;
     $rows = $serviceModel->getUsageStats();
     echo json_encode(['success' => true, 'rows' => $rows]);
+}
+
+function expireOverdue() {
+    global $serviceModel;
+    $expiredCount = $serviceModel->expireOverdueServices();
+    echo json_encode([
+        'success' => true,
+        'expiredCount' => $expiredCount,
+        'message' => "Đã cập nhật {$expiredCount} gói quá hạn sang trạng thái expired",
+    ]);
 }

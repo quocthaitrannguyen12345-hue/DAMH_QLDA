@@ -149,14 +149,18 @@ export default function UserClass() {
       });
   }, [user?.id]);
 
-  // QW-50: lấy gói đang dùng thật của hội viên
+  // QW-50 + QW-52: lấy gói đang dùng (hoặc gói đã hết hạn gần nhất) của hội viên
   const [activeService, setActiveService] = useState(null);
+  const [latestService, setLatestService] = useState(null);
   useEffect(() => {
     if (!user?.id) return;
     api
       .get("ServiceController.php", { params: { action: "getUserService", userId: user.id } })
       .then((res) => {
-        if (res.data?.success) setActiveService(res.data.service || null);
+        if (res.data?.success) {
+          setActiveService(res.data.service || null);
+          setLatestService(res.data.latestService || null);
+        }
       })
       .catch(() => {
         // Giữ nguyên nếu không tải được
@@ -193,6 +197,15 @@ export default function UserClass() {
           timeSlot: cls.time,
           bookingCode: code,
         });
+        if (res.data?.success === false) {
+          setNotification({
+            message:
+              res.data.message ||
+              "Không thể đăng ký buổi học. Vui lòng kiểm tra gói tập!",
+            type: "error",
+          });
+          return;
+        }
         if (res.data?.bookingCode) {
           code = res.data.bookingCode;
         }
@@ -207,8 +220,17 @@ export default function UserClass() {
             type: "success",
           });
         }
-      } catch {
-        // Fallback to localStorage
+      } catch (err) {
+        if (err.response) {
+          setNotification({
+            message:
+              err.response.data?.message ||
+              "Gói hội viên đã hết hạn hoặc chưa kích hoạt — không thể đăng ký buổi học!",
+            type: "error",
+          });
+          return;
+        }
+        // Fallback to localStorage only if backend is unreachable
       }
     }
 
@@ -277,8 +299,10 @@ export default function UserClass() {
   const progressPercent = totalSessions
     ? Math.min(100, Math.round((bookedCount / totalSessions) * 100))
     : 100;
-  const expiryText = activeService?.end_date
-    ? String(activeService.end_date).slice(0, 10).split("-").reverse().join("/")
+  const displayService = activeService || latestService;
+  const isExpiredService = !activeService && latestService?.status === "expired";
+  const expiryText = displayService?.end_date
+    ? String(displayService.end_date).slice(0, 10).split("-").reverse().join("/")
     : "-";
 
   return (
@@ -365,10 +389,14 @@ export default function UserClass() {
         <div className="rounded-2xl bg-gradient-to-r from-[#6D28D9] to-[#8B5CF6] text-white p-6 mb-7 shadow-lg">
           <div className="flex items-center justify-between text-xs mb-1">
             <span className="font-bold text-purple-100 uppercase tracking-wider">
-              {activeService ? `Gói ${activeService.package_name}` : "Gói hội viên"}
+              {displayService ? `Gói ${displayService.package_name}` : "Gói hội viên"}
             </span>
-            <span className="px-3 py-0.5 rounded-full bg-white/20 text-[11px] font-semibold">
-              • Đang hoạt động
+            <span
+              className={`px-3 py-0.5 rounded-full text-[11px] font-semibold ${
+                isExpiredService ? "bg-rose-500/80 text-white" : "bg-white/20"
+              }`}
+            >
+              {isExpiredService ? "• Đã hết hạn" : activeService ? "• Đang hoạt động" : "• Chưa đăng ký"}
             </span>
           </div>
 

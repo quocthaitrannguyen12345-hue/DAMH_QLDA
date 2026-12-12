@@ -5,6 +5,15 @@ class StatisticsModel {
 
     public function __construct($db) {
         $this->conn = $db;
+        try {
+            $this->conn->exec(
+                "UPDATE user_services
+                 SET status = 'expired'
+                 WHERE status = 'active' AND end_date < CURDATE()"
+            );
+        } catch (\Throwable $e) {
+            // Ignore if table or index not migrated yet
+        }
     }
 
     private function toPositiveInt($value, $default) {
