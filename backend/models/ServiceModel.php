@@ -19,10 +19,6 @@ class ServiceModel {
         $this->expireOverdueServices();
     }
 
-    /**
-     * Đảm bảo bảng user_services cho phép lưu nhiều bản ghi expired trong lịch sử
-     * (gỡ UNIQUE KEY uq_user_active(user_id, status) cũ nếu còn tồn tại).
-     */
     private function ensureUserServicesIndex() {
         try {
             $stmt = $this->conn->prepare(
@@ -43,9 +39,6 @@ class ServiceModel {
         }
     }
 
-    /**
-     * Tự động chuyển các gói quá ngày end_date sang status = 'expired' (QW-52).
-     */
     public function expireOverdueServices(?int $userId = null): int {
         if ($userId !== null && $userId > 0) {
             $stmt = $this->conn->prepare(
@@ -98,7 +91,6 @@ class ServiceModel {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
         $this->conn->exec($sql);
-
         $this->ensurePaymentHistoryDateColumns();
     }
 
@@ -127,7 +119,7 @@ class ServiceModel {
 
     private function getPackageInfo($packageId) {
         $stmt = $this->conn->prepare(
-            "SELECT id, name, price, duration_days
+            "SELECT id, name, price, duration_days, COALESCE(sessions, 12) AS sessions
              FROM service_packages
              WHERE id = :id
              LIMIT 1"
@@ -173,14 +165,12 @@ class ServiceModel {
         ]);
     }
 
-    /** Lấy tất cả gói dịch vụ */
     public function getPackages() {
         $stmt = $this->conn->prepare("SELECT * FROM service_packages ORDER BY price ASC");
         $stmt->execute();
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
-    /** Kiểm tra trùng tên gói tập */
     private function packageNameExists(string $name, ?int $excludeId = null): bool {
         if ($excludeId !== null && $excludeId > 0) {
             $stmt = $this->conn->prepare(
@@ -196,7 +186,6 @@ class ServiceModel {
         return (int)$stmt->fetchColumn() > 0;
     }
 
-    /** Thêm gói tập mới (QW-88) */
     public function createPackage(string $name, float $price, int $durationDays): array {
         if ($this->packageNameExists($name)) {
             return [false, 'Tên gói tập đã tồn tại', null];
@@ -220,7 +209,6 @@ class ServiceModel {
         return [true, 'Thêm gói tập thành công', $this->getPackageInfo($newId)];
     }
 
-    /** Cập nhật gói tập (QW-88) */
     public function updatePackage(int $id, string $name, float $price, int $durationDays): array {
         $existing = $this->getPackageInfo($id);
         if (!$existing) {
@@ -250,7 +238,6 @@ class ServiceModel {
         return [true, 'Cập nhật gói tập thành công', $this->getPackageInfo($id)];
     }
 
-    /** Xóa gói tập (QW-88) - chặn xóa nếu đã có hội viên đăng ký */
     public function deletePackage(int $id): array {
         $existing = $this->getPackageInfo($id);
         if (!$existing) {
@@ -271,11 +258,10 @@ class ServiceModel {
         return [true, 'Xóa gói tập thành công'];
     }
 
-    /** Lấy gói đang active và còn hạn của user (null nếu chưa có hoặc đã hết hạn) */
     public function getUserService($userId) {
         $this->expireOverdueServices((int)$userId);
         $stmt = $this->conn->prepare(
-            "SELECT us.*, sp.name AS package_name, sp.price, sp.duration_days
+            "SELECT us.*, sp.name AS package_name, sp.price, sp.duration_days, sp.sessions
              FROM user_services us
              JOIN service_packages sp ON sp.id = us.package_id
              WHERE us.user_id = :user_id
@@ -288,11 +274,10 @@ class ServiceModel {
         return $stmt->fetch(\PDO::FETCH_ASSOC) ?: null;
     }
 
-    /** Lấy bản ghi gói gần nhất của user (kể cả đã expired) để hiển thị thông báo hết hạn */
     public function getLatestUserService($userId) {
         $this->expireOverdueServices((int)$userId);
         $stmt = $this->conn->prepare(
-            "SELECT us.*, sp.name AS package_name, sp.price, sp.duration_days
+            "SELECT us.*, sp.name AS package_name, sp.price, sp.duration_days, sp.sessions
              FROM user_services us
              JOIN service_packages sp ON sp.id = us.package_id
              WHERE us.user_id = :user_id
@@ -303,12 +288,6 @@ class ServiceModel {
         return $stmt->fetch(\PDO::FETCH_ASSOC) ?: null;
     }
 
-    /**
-     * Tạo mới hoặc gia hạn gói active sau khi thanh toán thành công (QW-47).
-     * Nếu user đang có gói active còn hạn (end_date >= hôm nay) thì cộng dồn:
-     *   end_date mới = end_date cũ + durationDays.
-     * Nếu chưa có gói hoặc gói cũ đã quá hạn thì tính từ hôm nay + durationDays.
-     */
     public function createActive(
         $userId,
         $packageId,
@@ -326,9 +305,10 @@ class ServiceModel {
 
         $today = date('Y-m-d');
         $durationDays = max(1, (int)$durationDays);
+        $packageSessions = max(1, (int)($packageInfo['sessions'] ?? 12));
 
         $activeStmt = $this->conn->prepare(
-            "SELECT id, package_id, start_date, end_date, status
+            "SELECT id, package_id, start_date, end_date, remaining_sessions, status
              FROM user_services
              WHERE user_id = :user_id AND status = 'active'
              ORDER BY id DESC
@@ -342,38 +322,44 @@ class ServiceModel {
             $isRenewal = true;
             $startDate = $currentActive['start_date'] ?: $today;
             $endDate   = date('Y-m-d', strtotime($currentActive['end_date'] . " +{$durationDays} days"));
+            $nextSessions = max(0, (int)($currentActive['remaining_sessions'] ?? 0)) + $packageSessions;
 
             $updStmt = $this->conn->prepare(
                 "UPDATE user_services
-                 SET package_id = :package_id, start_date = :start_date, end_date = :end_date, status = 'active'
+                 SET package_id = :package_id,
+                     start_date = :start_date,
+                     end_date = :end_date,
+                     remaining_sessions = :remaining_sessions,
+                     status = 'active'
                  WHERE id = :id"
             );
             $updStmt->execute([
-                ':package_id' => (int)$packageId,
-                ':start_date' => $startDate,
-                ':end_date'   => $endDate,
-                ':id'         => (int)$currentActive['id'],
+                ':package_id'         => (int)$packageId,
+                ':start_date'         => $startDate,
+                ':end_date'           => $endDate,
+                ':remaining_sessions' => $nextSessions,
+                ':id'                 => (int)$currentActive['id'],
             ]);
             $newUserServiceId = (int)$currentActive['id'];
         } else {
             $startDate = $today;
             $endDate   = date('Y-m-d', strtotime("{$today} +{$durationDays} days"));
 
-            // Xóa gói cũ đã hết hạn trước khi tạo mới để tránh vướng UNIQUE KEY (user_id, status)
             $stmt = $this->conn->prepare(
                 "DELETE FROM user_services WHERE user_id = :user_id"
             );
             $stmt->execute([':user_id' => (int)$userId]);
 
             $stmt2 = $this->conn->prepare(
-                "INSERT INTO user_services (user_id, package_id, start_date, end_date, status)
-                 VALUES (:user_id, :package_id, :start_date, :end_date, 'active')"
+                "INSERT INTO user_services (user_id, package_id, start_date, end_date, remaining_sessions, status)
+                 VALUES (:user_id, :package_id, :start_date, :end_date, :remaining_sessions, 'active')"
             );
             $stmt2->execute([
-                ':user_id'    => (int)$userId,
-                ':package_id' => (int)$packageId,
-                ':start_date' => $startDate,
-                ':end_date'   => $endDate,
+                ':user_id'            => (int)$userId,
+                ':package_id'         => (int)$packageId,
+                ':start_date'         => $startDate,
+                ':end_date'           => $endDate,
+                ':remaining_sessions' => $packageSessions,
             ]);
             $newUserServiceId = (int)$this->conn->lastInsertId();
         }
@@ -424,9 +410,6 @@ class ServiceModel {
         return $newUserServiceId;
     }
 
-    /**
-     * Danh sách user chưa có gói active (dùng cho trang admin tặng gói).
-     */
     public function getUsersWithoutService() {
         $stmt = $this->conn->prepare(
             "SELECT a.id, a.username, a.email
@@ -441,10 +424,6 @@ class ServiceModel {
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
-    /**
-     * Xóa tất cả bản ghi user_services của một user (admin xóa gói).
-     * Trả về số dòng bị xóa (0 = user không có gói nào).
-     */
     public function deleteUserService($userId, $adminId = null, $note = null) {
         $latestStmt = $this->conn->prepare(
             "SELECT us.id AS user_service_id, us.package_id, sp.name AS package_name
@@ -483,9 +462,6 @@ class ServiceModel {
         return $deletedRows;
     }
 
-    /**
-     * Lấy dịch vụ gần nhất của mỗi user (nếu có).
-     */
     public function getAllForAdmin() {
         $sql = "SELECT
                     a.id AS user_id,
@@ -494,8 +470,10 @@ class ServiceModel {
                     us.id,
                     us.package_id,
                     sp.name AS package_name,
+                    sp.sessions,
                     us.start_date,
                     us.end_date,
+                    us.remaining_sessions,
                     us.status,
                     us.created_at
                 FROM accounts a
@@ -517,7 +495,6 @@ class ServiceModel {
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
-    /** Cập nhật gói dịch vụ và/hoặc trạng thái cho một bản ghi */
     public function updateService($userServiceId, $packageId = null, $status = null, $adminId = null) {
         $stmt = $this->conn->prepare("SELECT * FROM user_services WHERE id = :id LIMIT 1");
         $stmt->execute([':id' => (int)$userServiceId]);
@@ -536,10 +513,10 @@ class ServiceModel {
 
         $startDate = $service['start_date'];
         $endDate = $service['end_date'];
+        $remainingSessions = (int)($service['remaining_sessions'] ?? 0);
 
-        // Nếu đổi gói thì reset ngày bắt đầu từ hôm nay theo thời hạn gói mới
         if ($packageId !== null && (int)$packageId !== (int)$service['package_id']) {
-            $pStmt = $this->conn->prepare("SELECT duration_days FROM service_packages WHERE id = :id LIMIT 1");
+            $pStmt = $this->conn->prepare("SELECT duration_days, COALESCE(sessions, 12) AS sessions FROM service_packages WHERE id = :id LIMIT 1");
             $pStmt->execute([':id' => $nextPackageId]);
             $pkg = $pStmt->fetch(\PDO::FETCH_ASSOC);
 
@@ -549,6 +526,7 @@ class ServiceModel {
 
             $startDate = date('Y-m-d');
             $endDate = date('Y-m-d', strtotime("+" . (int)$pkg['duration_days'] . " days"));
+            $remainingSessions = (int)$pkg['sessions'];
         }
 
         $uStmt = $this->conn->prepare(
@@ -556,15 +534,17 @@ class ServiceModel {
              SET package_id = :package_id,
                  status = :status,
                  start_date = :start_date,
-                 end_date = :end_date
+                 end_date = :end_date,
+                 remaining_sessions = :remaining_sessions
              WHERE id = :id"
         );
         $uStmt->execute([
-            ':package_id' => $nextPackageId,
-            ':status' => $nextStatus,
-            ':start_date' => $startDate,
-            ':end_date' => $endDate,
-            ':id' => (int)$userServiceId,
+            ':package_id'         => $nextPackageId,
+            ':status'             => $nextStatus,
+            ':start_date'         => $startDate,
+            ':end_date'           => $endDate,
+            ':remaining_sessions' => $remainingSessions,
+            ':id'                 => (int)$userServiceId,
         ]);
 
         if ($uStmt->rowCount() > 0) {
