@@ -291,13 +291,17 @@ export default function UserClass() {
     : "";
 
   // QW-50: số liệu lấy từ gói thật (getUserService) và lịch đã đặt thật (getMyBookings)
-  const SESSIONS_BY_PACKAGE = { 1: 8, 2: 16, 3: null }; // null = không giới hạn
-  const totalSessions = activeService
-    ? SESSIONS_BY_PACKAGE[Number(activeService.package_id)] ?? null
-    : null;
+  // QW-49: số buổi lấy từ backend (sessions, remaining_sessions); 999 = không giới hạn
+  const packageSessions = Number(activeService?.sessions) || 0;
+  const totalSessions = activeService && packageSessions < 999 ? packageSessions : null;
+  const remainingSessions =
+    totalSessions && activeService?.remaining_sessions != null
+      ? Number(activeService.remaining_sessions)
+      : null;
   const bookedCount = bookedClasses.length;
+  const usedSessions = remainingSessions != null ? Math.max(0, totalSessions - remainingSessions) : 0;
   const progressPercent = totalSessions
-    ? Math.min(100, Math.round((bookedCount / totalSessions) * 100))
+    ? Math.min(100, Math.round((usedSessions / totalSessions) * 100))
     : 100;
   const displayService = activeService || latestService;
   const isExpiredService = !activeService && latestService?.status === "expired";
@@ -402,12 +406,12 @@ export default function UserClass() {
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mt-2">
             <div className="text-3xl md:text-4xl font-black">
-              {bookedCount} lớp đã đăng ký
+              {remainingSessions != null ? `${remainingSessions} buổi còn lại` : `${bookedCount} lớp đã đăng ký`}
             </div>
             <div className="w-full sm:w-56">
               <div className="flex justify-between text-xs text-purple-100 mb-1.5">
                 <span>
-                  {totalSessions ? `Gói gồm ${totalSessions} buổi / 30 ngày` : "Không giới hạn số buổi"}
+                  {totalSessions ? `Đã tập ${usedSessions} / ${totalSessions} buổi` : "Không giới hạn số buổi"}
                 </span>
                 <span>{progressPercent}%</span>
               </div>

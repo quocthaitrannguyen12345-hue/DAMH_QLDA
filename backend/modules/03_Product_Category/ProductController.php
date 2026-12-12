@@ -18,19 +18,19 @@ class ProductController
         $this->conn = $database->connect();
         $this->productModel = new ProductModel($database);
 
-        // Táº¡o folder products náº¿u khÃ´ng tá»“n táº¡i
+        // Tạo folder products nếu không tồn tại
         if (!is_dir($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);
         }
     }
 
-    // Router chÃ­nh - xá»­ lÃ½ cÃ¡c action
+    // Router chính - xử lý các action
     public function handleRequest()
     {
-        // Láº¥y action tá»« $_POST, $_GET, hoáº·c JSON body
+        // Lấy action từ $_POST, $_GET, hoặc JSON body
         $action = $_POST['action'] ?? $_GET['action'] ?? null;
 
-        // Náº¿u khÃ´ng tÃ¬m tháº¥y, kiá»ƒm tra trong JSON body
+        // Nếu không tìm thấy, kiểm tra trong JSON body
         if (!$action) {
             $input = getJsonInput();
             $action = $input['action'] ?? null;
@@ -67,7 +67,7 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -83,7 +83,7 @@ class ProductController
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i khi láº¥y danh sÃ¡ch sáº£n pháº©m: ' . $e->getMessage()
+                'message' => 'Lỗi khi lấy danh sách sản phẩm: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -99,7 +99,7 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -124,7 +124,7 @@ class ProductController
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i khi láº¥y sáº£n pháº©m: ' . $e->getMessage()
+                'message' => 'Lỗi khi lấy sản phẩm: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -140,7 +140,7 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -161,7 +161,7 @@ class ProductController
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i khi láº¥y sáº£n pháº©m: ' . $e->getMessage()
+                'message' => 'Lỗi khi lấy sản phẩm: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -177,13 +177,13 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Láº¥y dá»¯ liá»‡u tá»« JSON body
+        // Lấy dữ liệu từ JSON body
         $input = getJsonInput();
         $name = $input['name'] ?? null;
         $description = $input['description'] ?? '';
@@ -193,19 +193,19 @@ class ProductController
 
         // Validation
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn sáº£n pháº©m khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên sản phẩm không được để trống'], 400);
         }
 
         if (strlen($name) > 255) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn sáº£n pháº©m khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 255 kÃ½ tá»±'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên sản phẩm không được vượt quá 255 ký tự'], 400);
         }
 
         if ($price < 0) {
-            sendJsonResponse(['success' => false, 'message' => 'GiÃ¡ sáº£n pháº©m khÃ´ng Ä‘Æ°á»£c Ã¢m'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Giá sản phẩm không được âm'], 400);
         }
 
         if (!$categoryId) {
-            sendJsonResponse(['success' => false, 'message' => 'Danh má»¥c sáº£n pháº©m lÃ  báº¯t buá»™c'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Danh mục sản phẩm là bắt buộc'], 400);
         }
 
         try {
@@ -213,19 +213,19 @@ class ProductController
             if ($productId) {
                 sendJsonResponse([
                     'success' => true,
-                    'message' => 'ThÃªm sáº£n pháº©m thÃ nh cÃ´ng',
+                    'message' => 'Thêm sản phẩm thành công',
                     'productId' => $productId
                 ], 201);
             } else {
                 sendJsonResponse([
                     'success' => false,
-                    'message' => 'Lá»—i khi thÃªm sáº£n pháº©m'
+                    'message' => 'Lỗi khi thêm sản phẩm'
                 ], 400);
             }
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i: ' . $e->getMessage()
+                'message' => 'Lỗi: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -241,13 +241,13 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Láº¥y dá»¯ liá»‡u tá»« JSON body
+        // Lấy dữ liệu từ JSON body
         $input = getJsonInput();
         $productId = $input['productId'] ?? null;
         $name = $input['name'] ?? null;
@@ -258,31 +258,31 @@ class ProductController
 
         // Validation
         if (!$productId) {
-            sendJsonResponse(['success' => false, 'message' => 'Product ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Product ID không được để trống'], 400);
         }
 
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn sáº£n pháº©m khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên sản phẩm không được để trống'], 400);
         }
 
         if (strlen($name) > 255) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn sáº£n pháº©m khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 255 kÃ½ tá»±'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên sản phẩm không được vượt quá 255 ký tự'], 400);
         }
 
         if ($price < 0) {
-            sendJsonResponse(['success' => false, 'message' => 'GiÃ¡ sáº£n pháº©m khÃ´ng Ä‘Æ°á»£c Ã¢m'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Giá sản phẩm không được âm'], 400);
         }
 
         if (!$categoryId) {
-            sendJsonResponse(['success' => false, 'message' => 'Danh má»¥c sáº£n pháº©m lÃ  báº¯t buá»™c'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Danh mục sản phẩm là bắt buộc'], 400);
         }
 
-        // Kiá»ƒm tra sáº£n pháº©m cÃ³ tá»“n táº¡i khÃ´ng
+        // Kiểm tra sản phẩm có tồn tại không
         if (!$this->productModel->exists($productId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Sáº£n pháº©m khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Sản phẩm không tồn tại'], 404);
         }
 
-        // Náº¿u avatar thay Ä‘á»•i, xÃ³a áº£nh cÅ©
+        // Nếu avatar thay đổi, xóa ảnh cũ
         $product = $this->productModel->getById($productId);
         if ($product && $product['avatar'] && $product['avatar'] !== $avatar) {
             $this->deleteOldAvatar($productId);
@@ -294,18 +294,18 @@ class ProductController
             if ($this->productModel->update($productId, $name, $description, $price, $avatar, $categoryId)) {
                 sendJsonResponse([
                     'success' => true,
-                    'message' => 'Cáº­p nháº­t sáº£n pháº©m thÃ nh cÃ´ng'
+                    'message' => 'Cập nhật sản phẩm thành công'
                 ], 200);
             } else {
                 sendJsonResponse([
                     'success' => false,
-                    'message' => 'Lá»—i khi cáº­p nháº­t sáº£n pháº©m'
+                    'message' => 'Lỗi khi cập nhật sản phẩm'
                 ], 400);
             }
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i: ' . $e->getMessage()
+                'message' => 'Lỗi: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -321,42 +321,42 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Láº¥y dá»¯ liá»‡u tá»« JSON body
+        // Lấy dữ liệu từ JSON body
         $input = getJsonInput();
         $productId = $input['productId'] ?? null;
 
         // Validation
         if (!$productId) {
-            sendJsonResponse(['success' => false, 'message' => 'Product ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Product ID không được để trống'], 400);
         }
 
-        // Kiá»ƒm tra sáº£n pháº©m cÃ³ tá»“n táº¡i khÃ´ng
+        // Kiểm tra sản phẩm có tồn tại không
         if (!$this->productModel->exists($productId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Sáº£n pháº©m khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Sản phẩm không tồn tại'], 404);
         }
 
         try {
             if ($this->productModel->delete($productId)) {
                 sendJsonResponse([
                     'success' => true,
-                    'message' => 'XÃ³a sáº£n pháº©m thÃ nh cÃ´ng'
+                    'message' => 'Xóa sản phẩm thành công'
                 ], 200);
             } else {
                 sendJsonResponse([
                     'success' => false,
-                    'message' => 'Lá»—i khi xÃ³a sáº£n pháº©m'
+                    'message' => 'Lỗi khi xóa sản phẩm'
                 ], 400);
             }
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i: ' . $e->getMessage()
+                'message' => 'Lỗi: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -372,31 +372,31 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Kiá»ƒm tra file upload
+        // Kiểm tra file upload
         if (!isset($_FILES['image'])) {
             sendJsonResponse(['success' => false, 'message' => 'No file uploaded'], 400);
         }
 
         $file = $_FILES['image'];
 
-        // Kiá»ƒm tra lá»—i upload
+        // Kiểm tra lỗi upload
         if ($file['error'] !== UPLOAD_ERR_OK) {
             sendJsonResponse(['success' => false, 'message' => 'File upload error'], 400);
         }
 
-        // Kiá»ƒm tra kÃ­ch thÆ°á»›c file (max 5MB)
+        // Kiểm tra kích thước file (max 5MB)
         $maxSize = 5 * 1024 * 1024;
         if ($file['size'] > $maxSize) {
             sendJsonResponse(['success' => false, 'message' => 'File size exceeds 5MB'], 400);
         }
 
-        // Kiá»ƒm tra loáº¡i file
+        // Kiểm tra loại file
         $allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mimeType = finfo_file($finfo, $file['tmp_name']);
@@ -406,7 +406,7 @@ class ProductController
             sendJsonResponse(['success' => false, 'message' => 'Invalid file type. Only JPEG, PNG, GIF, WebP allowed'], 400);
         }
 
-        // Táº¡o filename duy nháº¥t
+        // Tạo filename duy nhất
         $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
         $filename = 'product_' . time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
         $filePath = $this->uploadDir . $filename;
@@ -424,7 +424,7 @@ class ProductController
             'imageUrl' => '/uploads/products/' . $filename
         ], 200);
     }
-    // XÃ³a áº£nh cÅ©
+    // Xóa ảnh cũ
     private function deleteOldAvatar($productId)
     {
         $query = "SELECT avatar FROM products WHERE id = :id";

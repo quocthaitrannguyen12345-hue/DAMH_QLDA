@@ -113,6 +113,11 @@ class Database {
                 $pdo->exec("UPDATE `service_packages` SET `sessions` = CASE `id` WHEN 1 THEN 8 WHEN 2 THEN 16 WHEN 3 THEN 999 ELSE `sessions` END");
             }
 
+            // QW-49: cột ẩn/hiện gói tập
+            if ($hasTable('service_packages') && !$hasColumn('service_packages', 'is_active')) {
+                $pdo->exec("ALTER TABLE `service_packages` ADD COLUMN `is_active` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 = hiển thị cho khách, 0 = ẩn' AFTER `sessions`");
+            }
+
             if ($hasTable('user_services') && !$hasColumn('user_services', 'remaining_sessions')) {
                 $pdo->exec("ALTER TABLE `user_services` ADD COLUMN `remaining_sessions` INT NOT NULL DEFAULT 0 COMMENT 'Số buổi còn lại' AFTER `end_date`");
                 $pdo->exec("UPDATE `user_services` us JOIN `service_packages` sp ON sp.id = us.package_id SET us.remaining_sessions = sp.sessions WHERE us.status = 'active'");

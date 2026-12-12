@@ -87,18 +87,18 @@ class RoomController {
             $quantity = (int)$equipment['quantity'];
 
             if ($quantity < 0) {
-                return [false, 'Sá»‘ lÆ°á»£ng dá»¥ng cá»¥ khÃ´ng Ä‘Æ°á»£c Ã¢m'];
+                return [false, 'Số lượng dụng cụ không được âm'];
             }
 
             $item = $this->roomModel->getWarehouseItem($itemId);
             if (!$item) {
-                return [false, 'CÃ³ dá»¥ng cá»¥ trong danh sÃ¡ch khÃ´ng tá»“n táº¡i trong kho'];
+                return [false, 'Có dụng cụ trong danh sách không tồn tại trong kho'];
             }
 
             $allocatedOtherRooms = $this->roomModel->getAllocatedForItem($itemId, $excludeRoomId);
             $availableForThisRoom = (int)$item['quantity'] - $allocatedOtherRooms;
             if ($quantity > $availableForThisRoom) {
-                return [false, 'Dá»¥ng cá»¥ "' . $item['name'] . '" chá»‰ cÃ²n ' . max(0, $availableForThisRoom) . ' trong kho'];
+                return [false, 'Dụng cụ "' . $item['name'] . '" chỉ còn ' . max(0, $availableForThisRoom) . ' trong kho'];
             }
         }
 
@@ -121,7 +121,7 @@ class RoomController {
             }
             sendJsonResponse(['success' => true, 'rooms' => $rooms], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi láº¥y danh sÃ¡ch phÃ²ng: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi lấy danh sách phòng: ' . $e->getMessage()], 500);
         }
     }
 
@@ -133,18 +133,18 @@ class RoomController {
         $this->assertAuthorized();
         $roomId = $_GET['roomId'] ?? null;
         if (!$roomId) {
-            sendJsonResponse(['success' => false, 'message' => 'Room ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Room ID không được để trống'], 400);
         }
 
         try {
             $room = $this->roomModel->getById($roomId);
             if (!$room) {
-                sendJsonResponse(['success' => false, 'message' => 'KhÃ´ng tÃ¬m tháº¥y phÃ²ng'], 404);
+                sendJsonResponse(['success' => false, 'message' => 'Không tìm thấy phòng'], 404);
             }
             $room['equipments'] = $this->roomModel->getEquipments($roomId);
             sendJsonResponse(['success' => true, 'room' => $room], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi láº¥y chi tiáº¿t phÃ²ng: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi lấy chi tiết phòng: ' . $e->getMessage()], 500);
         }
     }
 
@@ -161,11 +161,11 @@ class RoomController {
         $equipments = $this->normalizeEquipments($input['equipments'] ?? []);
 
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn phÃ²ng khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên phòng không được để trống'], 400);
         }
 
         if (strlen($name) > 255) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn phÃ²ng khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 255 kÃ½ tá»±'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên phòng không được vượt quá 255 ký tự'], 400);
         }
 
         [$isValid, $message] = $this->validateEquipments($equipments);
@@ -175,9 +175,9 @@ class RoomController {
 
         try {
             $roomId = $this->roomModel->createWithEquipments($name, $description, $avatar, $equipments);
-            sendJsonResponse(['success' => true, 'message' => 'ThÃªm phÃ²ng táº­p thÃ nh cÃ´ng', 'roomId' => $roomId], 201);
+            sendJsonResponse(['success' => true, 'message' => 'Thêm phòng tập thành công', 'roomId' => $roomId], 201);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -195,15 +195,15 @@ class RoomController {
         $equipments = $this->normalizeEquipments($input['equipments'] ?? []);
 
         if (!$roomId) {
-            sendJsonResponse(['success' => false, 'message' => 'Room ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Room ID không được để trống'], 400);
         }
 
         if (!$this->roomModel->exists($roomId)) {
-            sendJsonResponse(['success' => false, 'message' => 'PhÃ²ng khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Phòng không tồn tại'], 404);
         }
 
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn phÃ²ng khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên phòng không được để trống'], 400);
         }
 
         [$isValid, $message] = $this->validateEquipments($equipments, $roomId);
@@ -217,9 +217,9 @@ class RoomController {
                 $this->deleteOldAvatar($roomId);
             }
             $this->roomModel->updateWithEquipments($roomId, $name, $description, $avatar, $equipments);
-            sendJsonResponse(['success' => true, 'message' => 'Cáº­p nháº­t phÃ²ng táº­p thÃ nh cÃ´ng'], 200);
+            sendJsonResponse(['success' => true, 'message' => 'Cập nhật phòng tập thành công'], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -233,20 +233,20 @@ class RoomController {
         $roomId = isset($input['roomId']) ? (int)$input['roomId'] : 0;
 
         if (!$roomId) {
-            sendJsonResponse(['success' => false, 'message' => 'Room ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Room ID không được để trống'], 400);
         }
 
         if (!$this->roomModel->exists($roomId)) {
-            sendJsonResponse(['success' => false, 'message' => 'PhÃ²ng khÃ´ng tá»“n táº¡i'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Phòng không tồn tại'], 404);
         }
 
         try {
             if ($this->roomModel->delete($roomId)) {
-                sendJsonResponse(['success' => true, 'message' => 'XÃ³a phÃ²ng táº­p thÃ nh cÃ´ng'], 200);
+                sendJsonResponse(['success' => true, 'message' => 'Xóa phòng tập thành công'], 200);
             }
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i khi xÃ³a phÃ²ng táº­p'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi xóa phòng tập'], 400);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 

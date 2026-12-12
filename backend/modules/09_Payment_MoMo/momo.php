@@ -16,7 +16,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 $input = json_decode(file_get_contents("php://input"), true);
 
 if (!$input || !isset($input['amount'])) {
-    echo json_encode(["success" => false, "message" => "Thiáº¿u amount"]);
+    echo json_encode(["success" => false, "message" => "Thiếu amount"]);
     exit();
 }
 
@@ -41,7 +41,7 @@ try {
     );
     
     if (!$orderId) {
-        throw new Exception("KhÃ´ng thá»ƒ táº¡o Ä‘Æ¡n hÃ ng");
+        throw new Exception("Không thể tạo đơn hàng");
     }
     
     // Add order items
@@ -70,7 +70,7 @@ try {
     }
     
 } catch (Exception $e) {
-    echo json_encode(["success" => false, "message" => "Lá»—i táº¡o Ä‘Æ¡n hÃ ng: " . $e->getMessage()]);
+    echo json_encode(["success" => false, "message" => "Lỗi tạo đơn hàng: " . $e->getMessage()]);
     exit();
 }
 
@@ -78,13 +78,13 @@ try {
 
 $endpoint = "https://test-payment.momo.vn/v2/gateway/api/create";
 
-$partnerCode = "($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '')";
+$partnerCode = ($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '');
 $accessKey = ($_ENV['MOMO_ACCESS_KEY'] ?? getenv('MOMO_ACCESS_KEY') ?: '');
 $secretKey = ($_ENV['MOMO_SECRET_KEY'] ?? getenv('MOMO_SECRET_KEY') ?: '');
 
 $requestId = time();
 $momoOrderId = "MOMO_" . $orderId . "_" . $requestId;
-$orderInfo = "Thanh toÃ¡n Ä‘Æ¡n hÃ ng #" . $orderId;
+$orderInfo = "Thanh toán đơn hàng #" . $orderId;
 $redirectUrl = "http://localhost:5173/payment-callback?orderId=" . $orderId; //frontend callback URL
 $ipnUrl = "http://localhost/backend/api/momo_callback.php"; //backend callback URL
 $requestType = "payWithATM";
@@ -152,14 +152,14 @@ if ($httpCode === 200 && isset($parsedResponse['resultCode']) && $parsedResponse
             "success" => true,
             "payUrl" => $payUrl,
             "orderId" => $orderId,
-            "message" => "Táº¡o link thanh toÃ¡n thÃ nh cÃ´ng"
+            "message" => "Tạo link thanh toán thành công"
         ]);
     } else {
         // No payUrl found - delete the order we just created
         $orderModel->delete($orderId);
         echo json_encode([
             "success" => false,
-            "message" => "KhÃ´ng tÃ¬m tháº¥y payUrl"
+            "message" => "Không tìm thấy payUrl"
         ]);
     }
 } else {

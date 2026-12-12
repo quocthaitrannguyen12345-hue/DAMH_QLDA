@@ -26,13 +26,13 @@ try {
     });
     
     switch ($action) {
-        // Tá»”NG QUAN Há»† THá»NG
+        // TỔNG QUAN HỆ THỐNG
         case 'system-overview':
             $data = $stats->getSystemOverview();
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // THá»NG KÃŠ DOANH THU
+        // THỐNG KÊ DOANH THU
         case 'revenue-by-day':
             $days = $_GET['days'] ?? 30;
             $data = $stats->getRevenueByDay($days);
@@ -73,7 +73,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // QUáº¢N LÃ ÄÆ N HÃ€NG
+        // QUẢN LÝ ĐƠN HÀNG
         case 'orders-by-status':
             $data = $stats->getOrdersByStatus();
             echo json_encode(["success" => true, "data" => $data]);
@@ -85,7 +85,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // NGÆ¯á»œI DÃ™NG
+        // NGƯỜI DÙNG
         case 'users-by-role':
             $data = $stats->getUsersByRole();
             echo json_encode(["success" => true, "data" => $data]);
@@ -97,7 +97,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // Há»˜I VIÃŠN (MEMBERSHIP)
+        // HỘI VIÊN (MEMBERSHIP)
         case 'membership-status':
             $data = $stats->getMembershipStatus();
             echo json_encode(["success" => true, "data" => $data]);
@@ -114,7 +114,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // PHÃ’NG Táº¬P
+        // PHÒNG TẬP
         case 'checkins-by-room':
             $data = $stats->getCheckinsByRoom();
             echo json_encode(["success" => true, "data" => $data]);
@@ -126,7 +126,7 @@ try {
             echo json_encode(["success" => true, "data" => $data]);
             break;
 
-        // Sáº¢N PHáº¨M
+        // SẢN PHẨM
         case 'top-selling-products':
             $limit = $_GET['limit'] ?? 10;
             $data = $stats->getTopSellingProducts($limit);

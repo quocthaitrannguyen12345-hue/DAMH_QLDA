@@ -9,7 +9,7 @@ enableCORS();
 class UserController {
     private $userModel;
     private $conn;
-    //vÃ¬ Ä‘ang lÃ m demo nÃªn hÃ£y lÃ m Ä‘Æ°á»ng dáº«n táº¡m thá»i nÃªn váº«n chÆ°a dÃ¹ng biáº¿n mÃ´i trÆ°á»ng Ä‘á»ƒ lÆ°u trá»¯, sau nÃ y sáº½ chá»‰nh sá»­a láº¡i
+    //vì đang làm demo nên hãy làm đường dẫn tạm thời nên vẫn chưa dùng biến môi trường để lưu trữ, sau này sẽ chỉnh sửa lại
     private $uploadDir = 'D:/Website_Gym/frontend/public/uploads/avatars/';
 
     public function __construct() {
@@ -17,18 +17,18 @@ class UserController {
         $this->conn = $database->connect();
         $this->userModel = new UserModel($this->conn);
         
-        // Táº¡o folder avatars náº¿u khÃ´ng tá»“n táº¡i
+        // Tạo folder avatars nếu không tồn tại
         if (!is_dir($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);
         }
     }
 
-    // Router chÃ­nh - xá»­ lÃ½ cÃ¡c action
+    // Router chính - xử lý các action
     public function handleRequest() {
-        // Láº¥y action tá»« $_POST, $_GET, hoáº·c JSON body
+        // Lấy action từ $_POST, $_GET, hoặc JSON body
         $action = $_POST['action'] ?? $_GET['action'] ?? null;
         
-        // Náº¿u khÃ´ng tÃ¬m tháº¥y, kiá»ƒm tra trong JSON body
+        // Nếu không tìm thấy, kiểm tra trong JSON body
         if (!$action) {
             $input = getJsonInput();
             $action = $input['action'] ?? null;
@@ -69,7 +69,7 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = $this->extractBearerTokenHeader();
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -86,7 +86,7 @@ class UserController {
         }
 
         error_log("User from model: " . json_encode($user)); // Debug log
-        unset($user['password']); // KhÃ´ng gá»­i password
+        unset($user['password']); // Không gửi password
         sendJsonResponse([
             'success' => true,
             'user' => $user
@@ -103,13 +103,13 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = $this->extractBearerTokenHeader();
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Láº¥y danh sÃ¡ch táº¥t cáº£ users (khÃ´ng bao gá»“m password)
+        // Lấy danh sách tất cả users (không bao gồm password)
         $query = "SELECT id, username, email, avatar, address, phone, role, created_at FROM accounts ORDER BY created_at DESC";
         $stmt = $this->conn->prepare($query);
         
@@ -117,7 +117,7 @@ class UserController {
             $stmt->execute();
             $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            // ThÃªm avatarUrl náº¿u cÃ³ avatar
+            // Thêm avatarUrl nếu có avatar
             foreach ($users as &$user) {
                 if ($user['avatar']) {
                     $user['avatarUrl'] = '/uploads/avatars/' . $user['avatar'];
@@ -133,7 +133,7 @@ class UserController {
         } catch(PDOException $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i khi láº¥y danh sÃ¡ch users: ' . $e->getMessage()
+                'message' => 'Lỗi khi lấy danh sách users: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -150,7 +150,7 @@ class UserController {
 
         $input = getJsonInput();
         
-        // Kiá»ƒm tra authorization
+        // Kiểm tra authorization
         $authHeader = $this->extractBearerTokenHeader();
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -175,45 +175,45 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'User ID not provided'], 400);
         }
 
-        // Láº¥y user hiá»‡n táº¡i
+        // Lấy user hiện tại
         $user = $this->userModel->getUserById($userId);
         if (!$user) {
             sendJsonResponse(['success' => false, 'message' => 'User not found'], 404);
         }
 
-        // Náº¿u muá»‘n Ä‘á»•i username
+        // Nếu muốn đổi username
         if ($username !== null && $username !== $user['username']) {
-            // Kiá»ƒm tra Ä‘á»™ dÃ i
+            // Kiểm tra độ dài
             if (mb_strlen($username, 'UTF-8') < 3 || mb_strlen($username, 'UTF-8') > 50) {
-                sendJsonResponse(['success' => false, 'message' => 'TÃªn ngÆ°á»i dÃ¹ng pháº£i tá»« 3 Ä‘áº¿n 50 kÃ½ tá»±'], 400);
+                sendJsonResponse(['success' => false, 'message' => 'Tên người dùng phải từ 3 đến 50 ký tự'], 400);
             }
 
-            // Kiá»ƒm tra username Ä‘Ã£ tá»“n táº¡i
+            // Kiểm tra username đã tồn tại
             if ($this->userModel->findByUsername($username)) {
-                sendJsonResponse(['success' => false, 'message' => 'TÃªn ngÆ°á»i dÃ¹ng Ä‘Ã£ tá»“n táº¡i'], 400);
+                sendJsonResponse(['success' => false, 'message' => 'Tên người dùng đã tồn tại'], 400);
             }
         }
 
-        // Náº¿u muá»‘n Ä‘á»•i máº­t kháº©u
+        // Nếu muốn đổi mật khẩu
         if ($newPassword !== null) {
-            // Kiá»ƒm tra current password Ä‘Æ°á»£c nháº­p
+            // Kiểm tra current password được nhập
             if (!$currentPassword) {
-                sendJsonResponse(['success' => false, 'message' => 'Vui lÃ²ng nháº­p máº­t kháº©u hiá»‡n táº¡i'], 400);
+                sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập mật khẩu hiện tại'], 400);
             }
 
-            // Kiá»ƒm tra current password Ä‘Ãºng
+            // Kiểm tra current password đúng
             if (!password_verify($currentPassword, $user['password'])) {
-                sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u hiá»‡n táº¡i khÃ´ng Ä‘Ãºng'], 401);
+                sendJsonResponse(['success' => false, 'message' => 'Mật khẩu hiện tại không đúng'], 401);
             }
 
-            // Kiá»ƒm tra máº­t kháº©u má»›i
+            // Kiểm tra mật khẩu mới
             if (strlen($newPassword) < 6) {
-                sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u má»›i pháº£i cÃ³ Ã­t nháº¥t 6 kÃ½ tá»±'], 400);
+                sendJsonResponse(['success' => false, 'message' => 'Mật khẩu mới phải có ít nhất 6 ký tự'], 400);
             }
 
-            // Kiá»ƒm tra confirm password
+            // Kiểm tra confirm password
             if ($newPassword !== $confirmPassword) {
-                sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u xÃ¡c nháº­n khÃ´ng trÃ¹ng khá»›p'], 400);
+                sendJsonResponse(['success' => false, 'message' => 'Mật khẩu xác nhận không trùng khớp'], 400);
             }
         }
 
@@ -276,9 +276,9 @@ class UserController {
             $updateData[':password'] = password_hash($newPassword, PASSWORD_DEFAULT);
         }
 
-        // Náº¿u khÃ´ng cÃ³ gÃ¬ thay Ä‘á»•i
+        // Nếu không có gì thay đổi
         if (empty($setClauses)) {
-            sendJsonResponse(['success' => false, 'message' => 'KhÃ´ng cÃ³ thay Ä‘á»•i'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Không có thay đổi'], 400);
         }
 
         // Execute update
@@ -288,19 +288,19 @@ class UserController {
         try {
             $stmt->execute($updateData);
 
-            // Láº¥y user updated
+            // Lấy user updated
             $updatedUser = $this->userModel->getUserById($userId);
             unset($updatedUser['password']);
 
             sendJsonResponse([
                 'success' => true,
-                'message' => 'Cáº­p nháº­t thÃ´ng tin thÃ nh cÃ´ng',
+                'message' => 'Cập nhật thông tin thành công',
                 'user' => $updatedUser
             ], 200);
         } catch(PDOException $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i khi cáº­p nháº­t: ' . $e->getMessage()
+                'message' => 'Lỗi khi cập nhật: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -315,13 +315,13 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiá»ƒm tra authorization header
+        // Kiểm tra authorization header
         $authHeader = $this->extractBearerTokenHeader();
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Kiá»ƒm tra file upload
+        // Kiểm tra file upload
         if (!isset($_FILES['avatar'])) {
             sendJsonResponse(['success' => false, 'message' => 'No file uploaded'], 400);
         }
@@ -333,18 +333,18 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'User ID not provided'], 400);
         }
 
-        // Kiá»ƒm tra lá»—i upload
+        // Kiểm tra lỗi upload
         if ($file['error'] !== UPLOAD_ERR_OK) {
             sendJsonResponse(['success' => false, 'message' => 'File upload error'], 400);
         }
 
-        // Kiá»ƒm tra kÃ­ch thÆ°á»›c file (max 5MB)
+        // Kiểm tra kích thước file (max 5MB)
         $maxSize = 5 * 1024 * 1024;
         if ($file['size'] > $maxSize) {
             sendJsonResponse(['success' => false, 'message' => 'File size exceeds 5MB'], 400);
         }
 
-        // Kiá»ƒm tra loáº¡i file
+        // Kiểm tra loại file
         $allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mimeType = finfo_file($finfo, $file['tmp_name']);
@@ -354,7 +354,7 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Invalid file type. Only JPEG, PNG, GIF, WebP allowed'], 400);
         }
 
-        // Táº¡o filename duy nháº¥t
+        // Tạo filename duy nhất
         $ext = \pathinfo($file['name'], PATHINFO_EXTENSION);
         $filename = 'avatar_' . $userId . '_' . time() . '.' . $ext;
         $filePath = $this->uploadDir . $filename;
@@ -363,7 +363,7 @@ class UserController {
         error_log("Upload attempt - filePath: " . $filePath);
         error_log("Upload attempt - uploadDir exists: " . (is_dir($this->uploadDir) ? 'yes' : 'no'));
 
-        // XÃ³a avatar cÅ© náº¿u cÃ³
+        // Xóa avatar cũ nếu có
         $this->deleteOldAvatar($userId);
 
         // Move file
@@ -389,7 +389,7 @@ class UserController {
                 'avatarUrl' => '/uploads/avatars/' . $filename
             ], 200);
         } catch(PDOException $e) {
-            // XÃ³a file náº¿u update database tháº¥t báº¡i
+            // Xóa file nếu update database thất bại
             unlink($filePath);
             sendJsonResponse([
                 'success' => false,
@@ -410,7 +410,7 @@ class UserController {
 
         $input = getJsonInput();
 
-        // Kiá»ƒm tra authorization
+        // Kiểm tra authorization
         $authHeader = $this->extractBearerTokenHeader();
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -428,7 +428,7 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Invalid role value'], 400);
         }
 
-        // Láº¥y user Ä‘á»ƒ update
+        // Lấy user để update
         $user = $this->userModel->getUserById($userId);
         if (!$user) {
             sendJsonResponse(['success' => false, 'message' => 'User not found'], 404);
@@ -448,7 +448,7 @@ class UserController {
         try {
             $stmt->execute();
 
-            // Láº¥y user updated
+            // Lấy user updated
             $updatedUser = $this->userModel->getUserById($userId);
             unset($updatedUser['password']);
 
@@ -471,7 +471,7 @@ class UserController {
      * ==============================================
      */
 
-    // XÃ³a avatar cÅ©
+    // Xóa avatar cũ
     private function deleteOldAvatar($userId) {
         $query = "SELECT avatar FROM accounts WHERE id = :id";
         $stmt = $this->conn->prepare($query);
@@ -487,7 +487,7 @@ class UserController {
         }
     }
 
-    // Láº¥y avatar URL
+    // Lấy avatar URL
     public function getAvatarUrl($userId) {
         $query = "SELECT avatar FROM accounts WHERE id = :id";
         $stmt = $this->conn->prepare($query);
@@ -502,7 +502,7 @@ class UserController {
     }
 }
 
-// Xá»­ lÃ½ request
+// Xử lý request
 $userController = new UserController();
 $userController->handleRequest();
 ?>

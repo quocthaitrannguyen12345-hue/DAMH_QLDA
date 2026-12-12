@@ -16,7 +16,7 @@ class RegisterController {
         $this->userModel = new UserModel($this->conn);
     }
 
-    // HÃ m Ä‘Äƒng kÃ½ há»™i viÃªn THREEYOGA
+    // Hàm đăng ký hội viên THREEYOGA
     public function register() {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
@@ -25,7 +25,7 @@ class RegisterController {
         $input = getJsonInput();
         
         if (empty($input['email']) || empty($input['username']) || empty($input['password']) || empty($input['confirmPassword'])) {
-            sendJsonResponse(['success' => false, 'message' => 'Vui lÃ²ng Ä‘iá»n Ä‘áº§y Ä‘á»§ cÃ¡c trÆ°á»ng báº¯t buá»™c'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Vui lòng điền đầy đủ các trường bắt buộc'], 400);
         }
 
         $email = trim($input['email']);
@@ -37,23 +37,23 @@ class RegisterController {
         $phone = isset($input['phone']) && trim($input['phone']) !== '' ? mb_substr(trim($input['phone']), 0, 20) : null;
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            sendJsonResponse(['success' => false, 'message' => 'Äá»‹a chá»‰ Email khÃ´ng há»£p lá»‡'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Địa chỉ Email không hợp lệ'], 400);
         }
 
         if ($password !== $confirmPassword) {
-            sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u xÃ¡c nháº­n khÃ´ng trÃ¹ng khá»›p'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Mật khẩu xác nhận không trùng khớp'], 400);
         }
 
         if (strlen($password) < 6) {
-            sendJsonResponse(['success' => false, 'message' => 'Máº­t kháº©u pháº£i cÃ³ Ã­t nháº¥t 6 kÃ½ tá»±'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Mật khẩu phải có ít nhất 6 ký tự'], 400);
         }
 
         if ($this->userModel->findByEmail($email)) {
-            sendJsonResponse(['success' => false, 'message' => 'Email nÃ y Ä‘Ã£ Ä‘Æ°á»£c Ä‘Äƒng kÃ½'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Email này đã được đăng ký'], 400);
         }
 
         if ($this->userModel->findByUsername($username)) {
-            sendJsonResponse(['success' => false, 'message' => 'TÃªn ngÆ°á»i dÃ¹ng Ä‘Ã£ tá»“n táº¡i'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Tên người dùng đã tồn tại'], 400);
         }
 
         $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
@@ -84,13 +84,13 @@ class RegisterController {
             }
             sendJsonResponse([
                 'success' => true,
-                'message' => 'ÄÄƒng kÃ½ tÃ i khoáº£n há»™i viÃªn thÃ nh cÃ´ng!',
+                'message' => 'Đăng ký tài khoản hội viên thành công!',
                 'user' => $createdUser,
             ], 201);
         } catch (PDOException $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lá»—i khi Ä‘Äƒng kÃ½: ' . $e->getMessage()
+                'message' => 'Lỗi khi đăng ký: ' . $e->getMessage()
             ], 500);
         }
     }

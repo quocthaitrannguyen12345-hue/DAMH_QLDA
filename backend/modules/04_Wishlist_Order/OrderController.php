@@ -69,13 +69,13 @@ function createOrder() {
     // Validate
     if (empty($recipientName) || empty($recipientPhone) || empty($recipientAddress)) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Vui lÃ²ng Ä‘iá»n Ä‘áº§y Ä‘á»§ thÃ´ng tin giao hÃ ng']);
+        echo json_encode(['success' => false, 'message' => 'Vui lòng điền đầy đủ thông tin giao hàng']);
         return;
     }
 
     if (empty($cartItems)) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Giá» hÃ ng trá»‘ng']);
+        echo json_encode(['success' => false, 'message' => 'Giỏ hàng trống']);
         return;
     }
 
@@ -84,7 +84,7 @@ function createOrder() {
 
     if (!$orderId) {
         http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'KhÃ´ng thá»ƒ táº¡o Ä‘Æ¡n hÃ ng']);
+        echo json_encode(['success' => false, 'message' => 'Không thể tạo đơn hàng']);
         return;
     }
 
@@ -109,7 +109,7 @@ function createOrder() {
     http_response_code(201);
     echo json_encode([
         'success' => true,
-        'message' => 'ÄÆ¡n hÃ ng Ä‘Ã£ Ä‘Æ°á»£c táº¡o thÃ nh cÃ´ng',
+        'message' => 'Đơn hàng đã được tạo thành công',
         'orderId' => $orderId
     ]);
 }
@@ -142,7 +142,7 @@ function get() {
     
     if (!$order) {
         http_response_code(404);
-        echo json_encode(['success' => false, 'message' => 'ÄÆ¡n hÃ ng khÃ´ng tá»“n táº¡i']);
+        echo json_encode(['success' => false, 'message' => 'Đơn hàng không tồn tại']);
         return;
     }
     
@@ -171,11 +171,11 @@ function updateStatus() {
     if ($result) {
         echo json_encode([
             'success' => true,
-            'message' => 'Cáº­p nháº­t tráº¡ng thÃ¡i thÃ nh cÃ´ng'
+            'message' => 'Cập nhật trạng thái thành công'
         ]);
     } else {
         http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'KhÃ´ng thá»ƒ cáº­p nháº­t tráº¡ng thÃ¡i']);
+        echo json_encode(['success' => false, 'message' => 'Không thể cập nhật trạng thái']);
     }
 }
 
@@ -208,11 +208,11 @@ function deleteOrder() {
     if ($result) {
         echo json_encode([
             'success' => true,
-            'message' => 'XÃ³a Ä‘Æ¡n hÃ ng thÃ nh cÃ´ng'
+            'message' => 'Xóa đơn hàng thành công'
         ]);
     } else {
         http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'KhÃ´ng thá»ƒ xÃ³a Ä‘Æ¡n hÃ ng']);
+        echo json_encode(['success' => false, 'message' => 'Không thể xóa đơn hàng']);
     }
 }
 
@@ -236,7 +236,7 @@ function cleanupPendingOrders() {
 //         $data = json_decode(file_get_contents("php://input"), true);
 
 //         $amount = $data['amount'];
-//         $orderId = time(); // táº¡m
+//         $orderId = time(); // tạm
 
 //         $endpoint = "https://test-payment.momo.vn/v2/gateway/api/create";
 
@@ -246,7 +246,7 @@ function cleanupPendingOrders() {
 
 //         $requestId = time() . "";
 //         $orderIdStr = "MOMO_" . $orderId;
-//         $orderInfo = "Thanh toÃ¡n Ä‘Æ¡n hÃ ng";
+//         $orderInfo = "Thanh toán đơn hàng";
 
 //         $redirectUrl = "http://localhost:5173/payment-callback";
 //         $ipnUrl = "http://localhost/backend/index.php?action=momoCallback";
