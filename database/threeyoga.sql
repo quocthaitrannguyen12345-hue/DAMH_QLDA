@@ -227,6 +227,7 @@ CREATE TABLE IF NOT EXISTS `service_packages` (
   `price` decimal(12,2) NOT NULL DEFAULT '0.00',
   `duration_days` int NOT NULL DEFAULT '30' COMMENT 'Số ngày hiệu lực của gói',
   `sessions` int NOT NULL DEFAULT '12' COMMENT 'Số buổi tập của gói (999 = không giới hạn)',
+  `is_active` tinyint(1) NOT NULL DEFAULT '1' COMMENT '1 = hiển thị cho khách, 0 = ẩn',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

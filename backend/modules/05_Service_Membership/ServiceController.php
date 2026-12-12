@@ -29,6 +29,7 @@ try {
         case 'createPackage':  createPackage();  break;
         case 'updatePackage':  updatePackage();  break;
         case 'deletePackage':  deletePackage();  break;
+        case 'togglePackage':  togglePackage();  break;
         case 'getUserService': getUserService(); break;
         case 'createActive':   createActive();   break;
         case 'getAll':               getAll();               break;
@@ -47,12 +48,26 @@ try {
     echo json_encode(['success' => false, 'message' => $e->getMessage()]);
 }
 
-// â”€â”€â”€ Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─── Handlers ──────────────────────────────────────────────
 
 function getPackages() {
     global $serviceModel;
-    $packages = $serviceModel->getPackages();
+    // QW-49: activeOnly=1 → chỉ gói đang hiển thị (trang Gói hội viên của khách)
+    $activeOnly = isset($_GET['activeOnly']) && $_GET['activeOnly'] === '1';
+    $packages = $serviceModel->getPackages($activeOnly);
     echo json_encode(['success' => true, 'packages' => $packages]);
+}
+
+// QW-49: đọc số buổi của gói (1–999, 999 = không giới hạn). Trả về [ok, value|null, message]
+function parsePackageSessions(array $data, bool $required) {
+    if (!array_key_exists('sessions', $data) || $data['sessions'] === '' || $data['sessions'] === null) {
+        return $required ? [true, 12, ''] : [true, null, ''];
+    }
+    $raw = $data['sessions'];
+    if (!is_numeric($raw) || (int)$raw < 1 || (int)$raw > 999 || (float)$raw != (int)$raw) {
+        return [false, null, 'Số buổi phải là số nguyên từ 1 đến 999 (999 = không giới hạn)'];
+    }
+    return [true, (int)$raw, ''];
 }
 
 function createPackage() {
@@ -70,23 +85,30 @@ function createPackage() {
 
     if ($name === '' || mb_strlen($name) > 100) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'TÃªn gÃ³i táº­p khÃ´ng há»£p lá»‡ (1â€“100 kÃ½ tá»±)']);
+        echo json_encode(['success' => false, 'message' => 'Tên gói tập không hợp lệ (1–100 ký tự)']);
         return;
     }
 
     if ($priceRaw === null || !is_numeric($priceRaw) || (float)$priceRaw < 0) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'GiÃ¡ gÃ³i táº­p pháº£i lÃ  sá»‘ khÃ´ng Ã¢m']);
+        echo json_encode(['success' => false, 'message' => 'Giá gói tập phải là số không âm']);
         return;
     }
 
     if ($durationRaw === null || !is_numeric($durationRaw) || (int)$durationRaw < 1) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thá»i háº¡n gÃ³i táº­p (duration_days) pháº£i tá»« 1 ngÃ y trá»Ÿ lÃªn']);
+        echo json_encode(['success' => false, 'message' => 'Thời hạn gói tập (duration_days) phải từ 1 ngày trở lên']);
         return;
     }
 
-    [$ok, $message, $package] = $serviceModel->createPackage($name, (float)$priceRaw, (int)$durationRaw);
+    [$sessionsOk, $sessions, $sessionsMsg] = parsePackageSessions($data, true);
+    if (!$sessionsOk) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $sessionsMsg]);
+        return;
+    }
+
+    [$ok, $message, $package] = $serviceModel->createPackage($name, (float)$priceRaw, (int)$durationRaw, $sessions);
     if (!$ok) {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => $message]);
@@ -117,29 +139,36 @@ function updatePackage() {
 
     if ($id <= 0) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u id gÃ³i táº­p']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu id gói tập']);
         return;
     }
 
     if ($name === '' || mb_strlen($name) > 100) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'TÃªn gÃ³i táº­p khÃ´ng há»£p lá»‡ (1â€“100 kÃ½ tá»±)']);
+        echo json_encode(['success' => false, 'message' => 'Tên gói tập không hợp lệ (1–100 ký tự)']);
         return;
     }
 
     if ($priceRaw === null || !is_numeric($priceRaw) || (float)$priceRaw < 0) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'GiÃ¡ gÃ³i táº­p pháº£i lÃ  sá»‘ khÃ´ng Ã¢m']);
+        echo json_encode(['success' => false, 'message' => 'Giá gói tập phải là số không âm']);
         return;
     }
 
     if ($durationRaw === null || !is_numeric($durationRaw) || (int)$durationRaw < 1) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thá»i háº¡n gÃ³i táº­p (duration_days) pháº£i tá»« 1 ngÃ y trá»Ÿ lÃªn']);
+        echo json_encode(['success' => false, 'message' => 'Thời hạn gói tập (duration_days) phải từ 1 ngày trở lên']);
         return;
     }
 
-    [$ok, $message, $package] = $serviceModel->updatePackage($id, $name, (float)$priceRaw, (int)$durationRaw);
+    [$sessionsOk, $sessions, $sessionsMsg] = parsePackageSessions($data, false);
+    if (!$sessionsOk) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $sessionsMsg]);
+        return;
+    }
+
+    [$ok, $message, $package] = $serviceModel->updatePackage($id, $name, (float)$priceRaw, (int)$durationRaw, $sessions);
     if (!$ok) {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => $message]);
@@ -168,7 +197,7 @@ function deletePackage() {
 
     if ($id <= 0) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u id gÃ³i táº­p']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu id gói tập']);
         return;
     }
 
@@ -182,11 +211,39 @@ function deletePackage() {
     echo json_encode(['success' => true, 'message' => $message]);
 }
 
+// QW-49: ẩn / hiện gói tập. Body: { "id": 4, "is_active": 0 }
+function togglePackage() {
+    global $serviceModel;
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT'], true)) {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+        return;
+    }
+
+    $data = json_decode(file_get_contents("php://input"), true) ?? [];
+    $id = isset($data['id']) ? (int)$data['id'] : (isset($data['packageId']) ? (int)$data['packageId'] : 0);
+    if ($id <= 0 || !array_key_exists('is_active', $data)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Thiếu id gói tập hoặc trạng thái is_active']);
+        return;
+    }
+
+    $active = filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
+    [$ok, $message, $package] = $serviceModel->setPackageActive($id, $active);
+    if (!$ok) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $message]);
+        return;
+    }
+
+    echo json_encode(['success' => true, 'message' => $message, 'package' => $package]);
+}
+
 function getUserService() {
     global $serviceModel;
     $userId = isset($_GET['userId']) ? (int)$_GET['userId'] : 0;
     if (!$userId) {
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u userId']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu userId']);
         return;
     }
     $service = $serviceModel->getUserService($userId);
@@ -211,17 +268,17 @@ function createActive() {
 
     if (!$userId || !$packageId) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u userId hoáº·c packageId']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu userId hoặc packageId']);
         return;
     }
 
     if (!in_array($source, ['user_purchase', 'admin_grant', 'counter_payment'], true)) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Nguá»“n giao dá»‹ch khÃ´ng há»£p lá»‡']);
+        echo json_encode(['success' => false, 'message' => 'Nguồn giao dịch không hợp lệ']);
         return;
     }
 
-    // Láº¥y duration_days tá»« DB
+    // Lấy duration_days từ DB
     $packages = $serviceModel->getPackages();
     $package  = null;
     foreach ($packages as $p) {
@@ -229,7 +286,7 @@ function createActive() {
     }
     if (!$package) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'GÃ³i dá»‹ch vá»¥ khÃ´ng tá»“n táº¡i']);
+        echo json_encode(['success' => false, 'message' => 'Gói dịch vụ không tồn tại']);
         return;
     }
 
@@ -264,7 +321,7 @@ function deleteService() {
     $note = isset($data['note']) ? trim((string)$data['note']) : null;
     if (!$userId) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u userId']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu userId']);
         return;
     }
     $rows = $serviceModel->deleteUserService($userId, $adminId, $note);
@@ -288,13 +345,13 @@ function updateService() {
 
     if (!$userServiceId) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u userServiceId']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu userServiceId']);
         return;
     }
 
     if ($packageId === null && $status === null) {
         http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Thiáº¿u dá»¯ liá»‡u cáº­p nháº­t']);
+        echo json_encode(['success' => false, 'message' => 'Thiếu dữ liệu cập nhật']);
         return;
     }
 
@@ -326,7 +383,7 @@ function expireOverdue() {
     echo json_encode([
         'success' => true,
         'expiredCount' => $expiredCount,
-        'message' => "ÄÃ£ cáº­p nháº­t {$expiredCount} gÃ³i quÃ¡ háº¡n sang tráº¡ng thÃ¡i expired",
+        'message' => "Đã cập nhật {$expiredCount} gói quá hạn sang trạng thái expired",
     ]);
 }
 

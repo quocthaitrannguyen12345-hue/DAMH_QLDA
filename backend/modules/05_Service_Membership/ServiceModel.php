@@ -119,7 +119,7 @@ class ServiceModel {
 
     private function getPackageInfo($packageId) {
         $stmt = $this->conn->prepare(
-            "SELECT id, name, price, duration_days, COALESCE(sessions, 12) AS sessions
+            "SELECT id, name, price, duration_days, COALESCE(sessions, 12) AS sessions, is_active
              FROM service_packages
              WHERE id = :id
              LIMIT 1"
@@ -165,8 +165,16 @@ class ServiceModel {
         ]);
     }
 
-    public function getPackages() {
-        $stmt = $this->conn->prepare("SELECT * FROM service_packages ORDER BY price ASC");
+    /**
+     * QW-49: $activeOnly = true → chỉ lấy gói đang hiển thị (trang khách hàng).
+     */
+    public function getPackages(bool $activeOnly = false) {
+        $sql = "SELECT * FROM service_packages";
+        if ($activeOnly) {
+            $sql .= " WHERE is_active = 1";
+        }
+        $sql .= " ORDER BY price ASC";
+        $stmt = $this->conn->prepare($sql);
         $stmt->execute();
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
@@ -186,19 +194,20 @@ class ServiceModel {
         return (int)$stmt->fetchColumn() > 0;
     }
 
-    public function createPackage(string $name, float $price, int $durationDays): array {
+    public function createPackage(string $name, float $price, int $durationDays, int $sessions = 12): array {
         if ($this->packageNameExists($name)) {
             return [false, 'Tên gói tập đã tồn tại', null];
         }
 
         $stmt = $this->conn->prepare(
-            "INSERT INTO service_packages (name, price, duration_days)
-             VALUES (:name, :price, :duration_days)"
+            "INSERT INTO service_packages (name, price, duration_days, sessions, is_active)
+             VALUES (:name, :price, :duration_days, :sessions, 1)"
         );
         $ok = $stmt->execute([
             ':name' => $name,
             ':price' => $price,
             ':duration_days' => $durationDays,
+            ':sessions' => $sessions,
         ]);
 
         if (!$ok) {
@@ -209,10 +218,13 @@ class ServiceModel {
         return [true, 'Thêm gói tập thành công', $this->getPackageInfo($newId)];
     }
 
-    public function updatePackage(int $id, string $name, float $price, int $durationDays): array {
+    public function updatePackage(int $id, string $name, float $price, int $durationDays, ?int $sessions = null): array {
         $existing = $this->getPackageInfo($id);
         if (!$existing) {
             return [false, 'Gói tập không tồn tại', null];
+        }
+        if ($sessions === null) {
+            $sessions = (int)$existing['sessions'];
         }
 
         if ($this->packageNameExists($name, $id)) {
@@ -221,13 +233,14 @@ class ServiceModel {
 
         $stmt = $this->conn->prepare(
             "UPDATE service_packages
-             SET name = :name, price = :price, duration_days = :duration_days
+             SET name = :name, price = :price, duration_days = :duration_days, sessions = :sessions
              WHERE id = :id"
         );
         $ok = $stmt->execute([
             ':name' => $name,
             ':price' => $price,
             ':duration_days' => $durationDays,
+            ':sessions' => $sessions,
             ':id' => $id,
         ]);
 
@@ -236,6 +249,21 @@ class ServiceModel {
         }
 
         return [true, 'Cập nhật gói tập thành công', $this->getPackageInfo($id)];
+    }
+
+    /**
+     * QW-49: ẩn / hiện gói tập (gói đã có hội viên không xóa được thì ẩn).
+     */
+    public function setPackageActive(int $id, bool $active): array {
+        $existing = $this->getPackageInfo($id);
+        if (!$existing) {
+            return [false, 'Gói tập không tồn tại', null];
+        }
+
+        $stmt = $this->conn->prepare("UPDATE service_packages SET is_active = :active WHERE id = :id");
+        $stmt->execute([':active' => $active ? 1 : 0, ':id' => $id]);
+
+        return [true, $active ? 'Đã hiện gói tập' : 'Đã ẩn gói tập', $this->getPackageInfo($id)];
     }
 
     public function deletePackage(int $id): array {

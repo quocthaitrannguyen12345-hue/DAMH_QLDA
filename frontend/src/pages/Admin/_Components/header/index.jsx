@@ -10,6 +10,7 @@ const navItems = [
     { label: "Người dùng", path: "/admin/UserManagement" },
     { label: "Xác nhận", path: "/admin/MemberConfirmationManagement" },
     { label: "Dịch vụ", path: "/admin/ServiceManagement" },
+    { label: "Gói tập", path: "/admin/PackageManagement" },
     { label: "Sản phẩm", path: "/admin/ProductManagement" },
     { label: "Đơn hàng", path: "/admin/OrderManagement" },
     { label: "Kho", path: "/admin/WarehouseManagement" },
