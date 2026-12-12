@@ -1,7 +1,7 @@
-import api from './api';
+import api from "./api";
 
 const backendHost = window.location.hostname || "localhost";
-const STATS_BASE_URL = `http://${backendHost}/backend/controllers/StatisticsController.php`;
+const STATS_BASE_URL = `http://${backendHost}/backend/modules/08_Statistics/StatisticsController.php`;
 // const STATS_BASE_URL = 'https://threeyoga.vn/backend/controllers/StatisticsController.php';
 
 export const statisticsAPI = {
@@ -16,7 +16,9 @@ export const statisticsAPI = {
   },
 
   getRevenueByMonth: async (months = 12) => {
-    return api.get(`${STATS_BASE_URL}?action=revenue-by-month&months=${months}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=revenue-by-month&months=${months}`,
+    );
   },
 
   getRevenueByPaymentMethod: async () => {
@@ -28,7 +30,9 @@ export const statisticsAPI = {
   },
 
   getRevenueByService: async (limit = 10) => {
-    return api.get(`${STATS_BASE_URL}?action=revenue-by-service&limit=${limit}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=revenue-by-service&limit=${limit}`,
+    );
   },
 
   getTopSpenders: async (limit = 5) => {
@@ -36,7 +40,9 @@ export const statisticsAPI = {
   },
 
   getTopTotalSpenders: async (limit = 10) => {
-    return api.get(`${STATS_BASE_URL}?action=top-total-spenders&limit=${limit}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=top-total-spenders&limit=${limit}`,
+    );
   },
 
   // QUẢN LÝ ĐƠN HÀNG
@@ -54,7 +60,9 @@ export const statisticsAPI = {
   },
 
   getUserRegistrationByMonth: async (months = 12) => {
-    return api.get(`${STATS_BASE_URL}?action=user-registration-by-month&months=${months}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=user-registration-by-month&months=${months}`,
+    );
   },
 
   // HỘI VIÊN (MEMBERSHIP)
@@ -67,7 +75,9 @@ export const statisticsAPI = {
   },
 
   getMostFrequentMembers: async (limit = 5) => {
-    return api.get(`${STATS_BASE_URL}?action=most-frequent-members&limit=${limit}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=most-frequent-members&limit=${limit}`,
+    );
   },
 
   // PHÒNG TẬP
@@ -81,11 +91,15 @@ export const statisticsAPI = {
 
   // SẢN PHẨM
   getTopSellingProducts: async (limit = 10) => {
-    return api.get(`${STATS_BASE_URL}?action=top-selling-products&limit=${limit}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=top-selling-products&limit=${limit}`,
+    );
   },
 
   getRevenueByProduct: async (limit = 10) => {
-    return api.get(`${STATS_BASE_URL}?action=revenue-by-product&limit=${limit}`);
+    return api.get(
+      `${STATS_BASE_URL}?action=revenue-by-product&limit=${limit}`,
+    );
   },
 
   // KHO
@@ -99,8 +113,10 @@ export const statisticsAPI = {
 
   // WISHLIST
   getTopWishlistProducts: async (limit = 10) => {
-    return api.get(`${STATS_BASE_URL}?action=top-wishlist-products&limit=${limit}`);
-  }
+    return api.get(
+      `${STATS_BASE_URL}?action=top-wishlist-products&limit=${limit}`,
+    );
+  },
 };
 
 export default statisticsAPI;

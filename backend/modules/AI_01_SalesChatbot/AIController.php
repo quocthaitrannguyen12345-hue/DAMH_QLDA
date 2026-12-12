@@ -1,14 +1,14 @@
-<?php
+﻿<?php
 /**
- * Bộ điều phối trung tâm cho 2 hệ thống AI của THREEYOGA:
- * - botType = 'sales'    -> Gọi modules/AI_01_SalesChatbot/SalesChatbotAI.php (Bong bóng tư vấn gói tập & bán sản phẩm)
- * - botType = 'pt_coach' -> Gọi modules/AI_02_VirtualPTCoach/VirtualPTCoachAI.php (AI Huấn luyện viên cá nhân Gemini Text & Vision)
+ * Bá»™ Ä‘iá»u phá»‘i trung tÃ¢m cho 2 há»‡ thá»‘ng AI cá»§a THREEYOGA:
+ * - botType = 'sales'    -> Gá»i modules/AI_01_SalesChatbot/SalesChatbotAI.php (Bong bÃ³ng tÆ° váº¥n gÃ³i táº­p & bÃ¡n sáº£n pháº©m)
+ * - botType = 'pt_coach' -> Gá»i modules/AI_02_VirtualPTCoach/VirtualPTCoachAI.php (AI Huáº¥n luyá»‡n viÃªn cÃ¡ nhÃ¢n Gemini Text & Vision)
  */
 
-require_once(__DIR__ . '/../config/cors.php');
-require_once(__DIR__ . '/../config/database.php');
-require_once(__DIR__ . '/../modules/AI_01_SalesChatbot/SalesChatbotAI.php');
-require_once(__DIR__ . '/../modules/AI_02_VirtualPTCoach/VirtualPTCoachAI.php');
+require_once(__DIR__ . '/../../config/cors.php');
+require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/SalesChatbotAI.php');
+require_once(__DIR__ . '/../AI_02_VirtualPTCoach/VirtualPTCoachAI.php');
 
 enableCORS();
 
@@ -22,14 +22,14 @@ $imageDataUrl = trim((string)($input['imageDataUrl'] ?? ''));
 $botType = trim((string)($input['botType'] ?? 'sales'));
 
 if ($message === '' && $imageDataUrl === '') {
-    sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập câu hỏi hoặc đính kèm hình ảnh'], 400);
+    sendJsonResponse(['success' => false, 'message' => 'Vui lÃ²ng nháº­p cÃ¢u há»i hoáº·c Ä‘Ã­nh kÃ¨m hÃ¬nh áº£nh'], 400);
 }
 
 $database = new Database();
 $conn = $database->connect();
 
 if ($botType === 'pt_coach') {
-    $configFile = __DIR__ . '/../config/ai_config.php';
+    $configFile = __DIR__ . '/../../config/ai_config.php';
     $aiConfig = file_exists($configFile) ? require($configFile) : [];
     $history = is_array($input['history'] ?? null) ? $input['history'] : [];
     $customApiKey = trim((string)($input['apiKey'] ?? ''));
@@ -44,3 +44,4 @@ if ($botType === 'pt_coach') {
     $result = $salesBot->respond($message);
     sendJsonResponse($result, 200);
 }
+

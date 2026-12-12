@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 require_once __DIR__ . '/../config/env_loader.php';
 use Models\OrderModel;
 
@@ -16,14 +16,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 $input = json_decode(file_get_contents("php://input"), true);
 
 if (!$input || !isset($input['amount'])) {
-    echo json_encode(["success" => false, "message" => "Thiếu amount"]);
+    echo json_encode(["success" => false, "message" => "Thiáº¿u amount"]);
     exit();
 }
 
 // ===== 1. CREATE ORDER IN DATABASE =====
 try {
     require_once '../config/database.php';
-    require_once '../models/OrderModel.php';
+    require_once __DIR__ . '/../modules/04_Wishlist_Order/OrderModel.php';
     
     $database = new Database();
     $conn = $database->connect();
@@ -41,7 +41,7 @@ try {
     );
     
     if (!$orderId) {
-        throw new Exception("Không thể tạo đơn hàng");
+        throw new Exception("KhÃ´ng thá»ƒ táº¡o Ä‘Æ¡n hÃ ng");
     }
     
     // Add order items
@@ -70,7 +70,7 @@ try {
     }
     
 } catch (Exception $e) {
-    echo json_encode(["success" => false, "message" => "Lỗi tạo đơn hàng: " . $e->getMessage()]);
+    echo json_encode(["success" => false, "message" => "Lá»—i táº¡o Ä‘Æ¡n hÃ ng: " . $e->getMessage()]);
     exit();
 }
 
@@ -84,7 +84,7 @@ $secretKey = ($_ENV['MOMO_SECRET_KEY'] ?? getenv('MOMO_SECRET_KEY') ?: '');
 
 $requestId = time();
 $momoOrderId = "MOMO_" . $orderId . "_" . $requestId;
-$orderInfo = "Thanh toán đơn hàng #" . $orderId;
+$orderInfo = "Thanh toÃ¡n Ä‘Æ¡n hÃ ng #" . $orderId;
 $redirectUrl = "http://localhost:5173/payment-callback?orderId=" . $orderId; //frontend callback URL
 $ipnUrl = "http://localhost/backend/api/momo_callback.php"; //backend callback URL
 $requestType = "payWithATM";
@@ -152,14 +152,14 @@ if ($httpCode === 200 && isset($parsedResponse['resultCode']) && $parsedResponse
             "success" => true,
             "payUrl" => $payUrl,
             "orderId" => $orderId,
-            "message" => "Tạo link thanh toán thành công"
+            "message" => "Táº¡o link thanh toÃ¡n thÃ nh cÃ´ng"
         ]);
     } else {
         // No payUrl found - delete the order we just created
         $orderModel->delete($orderId);
         echo json_encode([
             "success" => false,
-            "message" => "Không tìm thấy payUrl"
+            "message" => "KhÃ´ng tÃ¬m tháº¥y payUrl"
         ]);
     }
 } else {

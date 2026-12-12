@@ -1,9 +1,9 @@
-<?php
+﻿<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
-require_once(__DIR__ . '/../../models/CategoryModel.php');
-require_once(__DIR__ . '/../../models/ProductModel.php');
+require_once(__DIR__ . '/CategoryModel.php');
+require_once(__DIR__ . '/ProductModel.php');
 
 enableCORS();
 
@@ -19,12 +19,12 @@ class CategoryController {
         $this->productModel = new ProductModel($database);
     }
 
-    // Router chính - xử lý các action
+    // Router chÃ­nh - xá»­ lÃ½ cÃ¡c action
     public function handleRequest() {
-        // Lấy action từ $_POST, $_GET, hoặc JSON body
+        // Láº¥y action tá»« $_POST, $_GET, hoáº·c JSON body
         $action = $_POST['action'] ?? $_GET['action'] ?? null;
         
-        // Nếu không tìm thấy, kiểm tra trong JSON body
+        // Náº¿u khÃ´ng tÃ¬m tháº¥y, kiá»ƒm tra trong JSON body
         if (!$action) {
             $input = getJsonInput();
             $action = $input['action'] ?? null;
@@ -56,7 +56,7 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
+        // Kiá»ƒm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -72,7 +72,7 @@ class CategoryController {
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lỗi khi lấy danh sách danh mục: ' . $e->getMessage()
+                'message' => 'Lá»—i khi láº¥y danh sÃ¡ch danh má»¥c: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -87,7 +87,7 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
+        // Kiá»ƒm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
@@ -112,7 +112,7 @@ class CategoryController {
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lỗi khi lấy danh mục: ' . $e->getMessage()
+                'message' => 'Lá»—i khi láº¥y danh má»¥c: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -127,46 +127,46 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
+        // Kiá»ƒm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Lấy dữ liệu từ JSON body
+        // Láº¥y dá»¯ liá»‡u tá»« JSON body
         $input = getJsonInput();
         $name = $input['name'] ?? null;
 
         // Validate
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'Tên danh mục không được để trống'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'TÃªn danh má»¥c khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
         }
 
         if (strlen($name) > 50) {
-            sendJsonResponse(['success' => false, 'message' => 'Tên danh mục không được vượt quá 50 ký tự'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'TÃªn danh má»¥c khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 50 kÃ½ tá»±'], 400);
         }
 
-        // Kiểm tra tên danh mục đã tồn tại không
+        // Kiá»ƒm tra tÃªn danh má»¥c Ä‘Ã£ tá»“n táº¡i khÃ´ng
         if ($this->categoryModel->nameExists($name)) {
-            sendJsonResponse(['success' => false, 'message' => 'Tên danh mục đã tồn tại, vui lòng chọn tên khác'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'TÃªn danh má»¥c Ä‘Ã£ tá»“n táº¡i, vui lÃ²ng chá»n tÃªn khÃ¡c'], 400);
         }
 
         try {
             if ($this->categoryModel->add($name)) {
                 sendJsonResponse([
                     'success' => true,
-                    'message' => 'Thêm danh mục thành công'
+                    'message' => 'ThÃªm danh má»¥c thÃ nh cÃ´ng'
                 ], 201);
             } else {
                 sendJsonResponse([
                     'success' => false,
-                    'message' => 'Lỗi khi thêm danh mục'
+                    'message' => 'Lá»—i khi thÃªm danh má»¥c'
                 ], 400);
             }
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lỗi: ' . $e->getMessage()
+                'message' => 'Lá»—i: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -181,56 +181,56 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
+        // Kiá»ƒm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Lấy dữ liệu từ JSON body
+        // Láº¥y dá»¯ liá»‡u tá»« JSON body
         $input = getJsonInput();
         $categoryId = $input['categoryId'] ?? null;
         $name = $input['name'] ?? null;
 
         // Validate
         if (!$categoryId) {
-            sendJsonResponse(['success' => false, 'message' => 'Category ID không được để trống'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Category ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
         }
 
         if (!$name) {
-            sendJsonResponse(['success' => false, 'message' => 'Tên danh mục không được để trống'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'TÃªn danh má»¥c khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
         }
 
         if (strlen($name) > 50) {
-            sendJsonResponse(['success' => false, 'message' => 'Tên danh mục không được vượt quá 50 ký tự'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'TÃªn danh má»¥c khÃ´ng Ä‘Æ°á»£c vÆ°á»£t quÃ¡ 50 kÃ½ tá»±'], 400);
         }
 
-        // Kiểm tra danh mục có tồn tại không
+        // Kiá»ƒm tra danh má»¥c cÃ³ tá»“n táº¡i khÃ´ng
         if (!$this->categoryModel->exists($categoryId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Danh mục không tồn tại'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Danh má»¥c khÃ´ng tá»“n táº¡i'], 404);
         }
 
-        // Kiểm tra tên danh mục đã tồn tại không (bỏ qua danh mục hiện tại)
+        // Kiá»ƒm tra tÃªn danh má»¥c Ä‘Ã£ tá»“n táº¡i khÃ´ng (bá» qua danh má»¥c hiá»‡n táº¡i)
         if ($this->categoryModel->nameExists($name, $categoryId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Tên danh mục đã tồn tại, vui lòng chọn tên khác'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'TÃªn danh má»¥c Ä‘Ã£ tá»“n táº¡i, vui lÃ²ng chá»n tÃªn khÃ¡c'], 400);
         }
 
         try {
             if ($this->categoryModel->update($categoryId, $name)) {
                 sendJsonResponse([
                     'success' => true,
-                    'message' => 'Cập nhật danh mục thành công'
+                    'message' => 'Cáº­p nháº­t danh má»¥c thÃ nh cÃ´ng'
                 ], 200);
             } else {
                 sendJsonResponse([
                     'success' => false,
-                    'message' => 'Lỗi khi cập nhật danh mục'
+                    'message' => 'Lá»—i khi cáº­p nháº­t danh má»¥c'
                 ], 400);
             }
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lỗi: ' . $e->getMessage()
+                'message' => 'Lá»—i: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -245,32 +245,32 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
+        // Kiá»ƒm tra authorization header
         $authHeader = getallheaders()['Authorization'] ?? null;
         if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
             sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        // Lấy dữ liệu từ JSON body
+        // Láº¥y dá»¯ liá»‡u tá»« JSON body
         $input = getJsonInput();
         $categoryId = $input['categoryId'] ?? null;
 
         // Validate
         if (!$categoryId) {
-            sendJsonResponse(['success' => false, 'message' => 'Category ID không được để trống'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Category ID khÃ´ng Ä‘Æ°á»£c Ä‘á»ƒ trá»‘ng'], 400);
         }
 
-        // Kiểm tra danh mục có tồn tại không
+        // Kiá»ƒm tra danh má»¥c cÃ³ tá»“n táº¡i khÃ´ng
         if (!$this->categoryModel->exists($categoryId)) {
-            sendJsonResponse(['success' => false, 'message' => 'Danh mục không tồn tại'], 404);
+            sendJsonResponse(['success' => false, 'message' => 'Danh má»¥c khÃ´ng tá»“n táº¡i'], 404);
         }
 
-        // Kiểm tra có sản phẩm trong danh mục không
+        // Kiá»ƒm tra cÃ³ sáº£n pháº©m trong danh má»¥c khÃ´ng
         $productCount = $this->productModel->countByCategoryId($categoryId);
         if ($productCount > 0) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Không thể xóa danh mục vì vẫn còn ' . $productCount . ' sản phẩm trong danh mục này'
+                'message' => 'KhÃ´ng thá»ƒ xÃ³a danh má»¥c vÃ¬ váº«n cÃ²n ' . $productCount . ' sáº£n pháº©m trong danh má»¥c nÃ y'
             ], 400);
         }
 
@@ -278,18 +278,18 @@ class CategoryController {
             if ($this->categoryModel->delete($categoryId)) {
                 sendJsonResponse([
                     'success' => true,
-                    'message' => 'Xóa danh mục thành công'
+                    'message' => 'XÃ³a danh má»¥c thÃ nh cÃ´ng'
                 ], 200);
             } else {
                 sendJsonResponse([
                     'success' => false,
-                    'message' => 'Lỗi khi xóa danh mục'
+                    'message' => 'Lá»—i khi xÃ³a danh má»¥c'
                 ], 400);
             }
         } catch (Exception $e) {
             sendJsonResponse([
                 'success' => false,
-                'message' => 'Lỗi: ' . $e->getMessage()
+                'message' => 'Lá»—i: ' . $e->getMessage()
             ], 500);
         }
     }
@@ -298,3 +298,4 @@ class CategoryController {
 // Handle request
 $controller = new CategoryController();
 $controller->handleRequest();
+
