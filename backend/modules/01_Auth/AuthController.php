@@ -4,6 +4,7 @@ require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
 require_once(__DIR__ . '/../../config/mail_helper.php');
 require_once(__DIR__ . '/../../models/UserModel.php');
+require_once(__DIR__ . '/../../models/ServiceModel.php');
 
 enableCORS();
 
@@ -62,6 +63,14 @@ class AuthController {
         // Kiểm tra mật khẩu
         if (!password_verify($password, $user['password'])) {
             sendJsonResponse(['success' => false, 'message' => 'Mật khẩu không đúng'], 401);
+        }
+
+        // QW-52: Tự động kiểm tra và chuyển gói quá hạn sang status = 'expired' khi đăng nhập
+        try {
+            $svcModel = new \Models\ServiceModel($this->conn);
+            $svcModel->expireOverdueServices((int)$user['id']);
+        } catch (\Throwable $e) {
+            error_log('Auto expire service on login error: ' . $e->getMessage());
         }
 
         unset($user['password']);

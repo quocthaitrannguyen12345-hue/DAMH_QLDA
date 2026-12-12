@@ -41,7 +41,7 @@ export default function UserPackage({ user, userBasePath }) {
     api
       .get("ServiceController.php", { params: { action: "getUserService", userId: user.id } })
       .then((res) => {
-        if (res.data?.success) setService(res.data.service || null);
+        if (res.data?.success) setService(res.data.service || res.data.latestService || null);
         else setError(res.data?.message || "Không tải được thông tin gói tập.");
       })
       .catch(() => setError("Không kết nối được máy chủ. Vui lòng thử lại."))

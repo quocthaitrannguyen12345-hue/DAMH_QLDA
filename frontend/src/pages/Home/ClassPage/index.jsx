@@ -82,6 +82,7 @@ export default function ClassPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedScheduleFilter, setSelectedScheduleFilter] = useState("all");
   const [activeService, setActiveService] = useState(null);
+  const [latestService, setLatestService] = useState(null);
 
   const [confirmationModal, setConfirmationModal] = useState({
     open: false,
@@ -171,6 +172,7 @@ export default function ClassPage() {
   useEffect(() => {
     if (!user?.id) {
       setActiveService(null);
+      setLatestService(null);
       return;
     }
     api
@@ -178,13 +180,18 @@ export default function ClassPage() {
         params: { action: "getUserService", userId: user.id },
       })
       .then((res) => {
-        if (res.data?.success && res.data.service) {
-          setActiveService(res.data.service);
+        if (res.data?.success) {
+          setActiveService(res.data.service || null);
+          setLatestService(res.data.latestService || null);
         } else {
           setActiveService(null);
+          setLatestService(null);
         }
       })
-      .catch(() => setActiveService(null));
+      .catch(() => {
+        setActiveService(null);
+        setLatestService(null);
+      });
   }, [user?.id]);
 
   const toggleExpand = (id) => {
@@ -225,6 +232,16 @@ export default function ClassPage() {
         code = res.data.bookingCode;
       }
 
+      if (res.data?.success === false) {
+        setNotification({
+          message:
+            res.data.message ||
+            "Không thể đăng ký buổi học. Vui lòng kiểm tra gói tập của bạn!",
+          type: "error",
+        });
+        return;
+      }
+
       if (res.data?.alreadyRegistered) {
         setNotification({
           message: "Bạn đã đăng ký buổi học này rồi! Đang mở mã QR của bạn.",
@@ -238,8 +255,17 @@ export default function ClassPage() {
           type: "success",
         });
       }
-    } catch {
-      // Fallback to localStorage if backend is unreachable
+    } catch (err) {
+      if (err.response) {
+        setNotification({
+          message:
+            err.response.data?.message ||
+            "Gói hội viên đã hết hạn hoặc chưa kích hoạt — không thể đăng ký buổi học!",
+          type: "error",
+        });
+        return;
+      }
+      // Fallback to localStorage only if backend is completely unreachable
     }
 
     const bookingRecord = {
@@ -437,8 +463,15 @@ export default function ClassPage() {
               <span>•</span>
               {activeService ? (
                 <span className="text-emerald-300 font-bold">
-                  ✓ Đang kích hoạt gói hội viên (Hạn: {activeService.end_date})
+                  ✓ Đang kích hoạt gói {activeService.package_name} (Hạn: {activeService.end_date})
                 </span>
+              ) : latestService && latestService.status === "expired" ? (
+                <Link
+                  to="/service"
+                  className="text-rose-300 font-bold hover:underline"
+                >
+                  ⚠️ Gói {latestService.package_name} đã hết hạn ({latestService.end_date}) — Gia hạn ngay để đặt lớp →
+                </Link>
               ) : (
                 <Link
                   to="/service"

@@ -5,18 +5,21 @@ require_once(__DIR__ . '/../../config/database.php');
 require_once(__DIR__ . '/../../config/mail_helper.php');
 require_once(__DIR__ . '/../../models/ClassBookingModel.php');
 require_once(__DIR__ . '/../../models/UserModel.php');
+require_once(__DIR__ . '/../../models/ServiceModel.php');
 
 enableCORS();
 
 class ClassBookingController {
     private $model;
     private $userModel;
+    private $serviceModel;
 
     public function __construct() {
         $database = new Database();
         $conn = $database->connect();
         $this->model = new ClassBookingModel($database);
         $this->userModel = new UserModel($conn);
+        $this->serviceModel = new \Models\ServiceModel($conn);
     }
 
     public function handleRequest() {
@@ -64,6 +67,24 @@ class ClassBookingController {
 
         if ($userId <= 0 || $roomId <= 0 || $className === '' || $bookingCode === '') {
             sendJsonResponse(['success' => false, 'message' => 'Thông tin đăng ký lớp không hợp lệ'], 400);
+        }
+
+        // QW-52: Kiểm tra gói tập còn hạn trước khi cho phép đăng ký buổi học
+        $activeService = $this->serviceModel->getUserService($userId);
+        if (!$activeService) {
+            $latestService = $this->serviceModel->getLatestUserService($userId);
+            if ($latestService && $latestService['status'] === 'expired') {
+                sendJsonResponse([
+                    'success' => false,
+                    'code' => 'PACKAGE_EXPIRED',
+                    'message' => "Gói tập {$latestService['package_name']} của bạn đã hết hạn ngày {$latestService['end_date']}. Vui lòng gia hạn gói tập để đăng ký buổi học!",
+                ], 403);
+            }
+            sendJsonResponse([
+                'success' => false,
+                'code' => 'NO_ACTIVE_PACKAGE',
+                'message' => 'Bạn chưa có gói hội viên đang hoạt động. Vui lòng đăng ký gói tập trước khi đặt buổi học!',
+            ], 403);
         }
 
         $existing = $this->model->findActiveBooking($userId, $roomId);

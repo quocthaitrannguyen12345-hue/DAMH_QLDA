@@ -15,6 +15,58 @@ class ServiceModel {
 
         // Keep DB backward-compatible for existing environments.
         $this->ensurePaymentHistoryTable();
+        $this->ensureUserServicesIndex();
+        $this->expireOverdueServices();
+    }
+
+    /**
+     * Đảm bảo bảng user_services cho phép lưu nhiều bản ghi expired trong lịch sử
+     * (gỡ UNIQUE KEY uq_user_active(user_id, status) cũ nếu còn tồn tại).
+     */
+    private function ensureUserServicesIndex() {
+        try {
+            $stmt = $this->conn->prepare(
+                "SELECT COUNT(*)
+                 FROM INFORMATION_SCHEMA.STATISTICS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'user_services'
+                   AND INDEX_NAME = 'uq_user_active'
+                   AND NON_UNIQUE = 0"
+            );
+            $stmt->execute();
+            if ((int)$stmt->fetchColumn() > 0) {
+                $this->conn->exec("ALTER TABLE user_services DROP INDEX uq_user_active");
+                $this->conn->exec("ALTER TABLE user_services ADD INDEX idx_us_user_status (user_id, status)");
+            }
+        } catch (\Throwable $e) {
+            // Bỏ qua nếu index đã được gỡ trước đó
+        }
+    }
+
+    /**
+     * Tự động chuyển các gói quá ngày end_date sang status = 'expired' (QW-52).
+     */
+    public function expireOverdueServices(?int $userId = null): int {
+        if ($userId !== null && $userId > 0) {
+            $stmt = $this->conn->prepare(
+                "UPDATE user_services
+                 SET status = 'expired'
+                 WHERE user_id = :user_id
+                   AND status = 'active'
+                   AND end_date < CURDATE()"
+            );
+            $stmt->execute([':user_id' => $userId]);
+            return $stmt->rowCount();
+        }
+
+        $stmt = $this->conn->prepare(
+            "UPDATE user_services
+             SET status = 'expired'
+             WHERE status = 'active'
+               AND end_date < CURDATE()"
+        );
+        $stmt->execute();
+        return $stmt->rowCount();
     }
 
     private function ensurePaymentHistoryTable() {
@@ -219,13 +271,32 @@ class ServiceModel {
         return [true, 'Xóa gói tập thành công'];
     }
 
-    /** Lấy gói đang active của user (null nếu chưa có) */
+    /** Lấy gói đang active và còn hạn của user (null nếu chưa có hoặc đã hết hạn) */
     public function getUserService($userId) {
+        $this->expireOverdueServices((int)$userId);
         $stmt = $this->conn->prepare(
             "SELECT us.*, sp.name AS package_name, sp.price, sp.duration_days
              FROM user_services us
              JOIN service_packages sp ON sp.id = us.package_id
-             WHERE us.user_id = :user_id AND us.status = 'active'
+             WHERE us.user_id = :user_id
+               AND us.status = 'active'
+               AND us.end_date >= CURDATE()
+             ORDER BY us.id DESC
+             LIMIT 1"
+        );
+        $stmt->execute([':user_id' => (int)$userId]);
+        return $stmt->fetch(\PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /** Lấy bản ghi gói gần nhất của user (kể cả đã expired) để hiển thị thông báo hết hạn */
+    public function getLatestUserService($userId) {
+        $this->expireOverdueServices((int)$userId);
+        $stmt = $this->conn->prepare(
+            "SELECT us.*, sp.name AS package_name, sp.price, sp.duration_days
+             FROM user_services us
+             JOIN service_packages sp ON sp.id = us.package_id
+             WHERE us.user_id = :user_id
+             ORDER BY us.id DESC
              LIMIT 1"
         );
         $stmt->execute([':user_id' => (int)$userId]);
