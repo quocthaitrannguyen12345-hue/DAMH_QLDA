@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit(json_encode(['success' => true]));
 }
 
-require_once '/WishlistModel.php';
+require_once __DIR__ . '/WishlistModel.php';
 require_once __DIR__ . '/../../config/database.php';
 
 try {

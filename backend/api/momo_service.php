@@ -23,7 +23,7 @@ if (!$input || !isset($input['amount'], $input['userId'], $input['packageId'], $
 // ===== GỌI MOMO API (không ghi DB) =====
 
 $endpoint    = "https://test-payment.momo.vn/v2/gateway/api/create";
-$partnerCode = "($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '')";
+$partnerCode = ($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '');
 $accessKey   = ($_ENV['MOMO_ACCESS_KEY'] ?? getenv('MOMO_ACCESS_KEY') ?: '');
 $secretKey   = ($_ENV['MOMO_SECRET_KEY'] ?? getenv('MOMO_SECRET_KEY') ?: '');
 

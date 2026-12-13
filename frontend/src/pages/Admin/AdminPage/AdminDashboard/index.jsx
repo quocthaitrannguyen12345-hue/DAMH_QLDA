@@ -5,6 +5,7 @@ const menuItems = [
 	{ key: "user", label: "Người dùng", href: "/admin/UserManagement" },
 	{ key: "confirm", label: "Xác nhận", href: "/admin/MemberConfirmationManagement" },
 	{ key: "service", label: "Dịch vụ", href: "/admin/ServiceManagement" },
+	{ key: "package", label: "Gói tập", href: "/admin/PackageManagement" },
 	{ key: "product", label: "Sản phẩm", href: "/admin/ProductManagement" },
 	{ key: "order", label: "Đơn hàng", href: "/admin/OrderManagement" },
 	{ key: "warehouse", label: "Kho", href: "/admin/WarehouseManagement" },

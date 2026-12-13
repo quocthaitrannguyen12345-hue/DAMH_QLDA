@@ -67,6 +67,7 @@ import OrderDetail from "../pages/Admin/OrderManagement/dashboard/detail";
 
 //trang quản lý dịch vụ
 import ServiceManagement from "../pages/Admin/ServiceManagement";
+import PackageManagement from "../pages/Admin/PackageManagement";
 
 //trang quản lý kho
 import WarehouseManagement from "../pages/Admin/WarehouseManagement";
@@ -238,6 +239,10 @@ const routes = [
             {
                 path: "ServiceManagement",
                 element: ServiceManagement,
+            },
+            {
+                path: "PackageManagement",
+                element: PackageManagement,
             },
             {
                 path: "WarehouseManagement",

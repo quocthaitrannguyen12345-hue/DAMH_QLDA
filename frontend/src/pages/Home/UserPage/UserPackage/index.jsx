@@ -5,13 +5,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../../../API/api";
 
-// Số buổi theo từng gói (khớp với trang Gói hội viên).
-// Số buổi CÒN LẠI sẽ lấy từ backend khi có chức năng trừ buổi (QW-56).
-const SESSIONS_BY_PACKAGE = {
-  1: "8 buổi / 30 ngày",
-  2: "16 buổi / 30 ngày",
-  3: "Không giới hạn",
-};
+// Số buổi lấy từ backend: sessions (của gói) và remaining_sessions (còn lại, trừ khi điểm danh – QW-56).
+// 999 = gói không giới hạn số buổi.
+const UNLIMITED_SESSIONS = 999;
 
 function formatDate(value) {
   if (!value) return "-";
@@ -83,7 +79,15 @@ export default function UserPackage({ user, userBasePath }) {
     { label: "Ngày bắt đầu", value: formatDate(service.start_date) },
     { label: "Ngày kết thúc", value: formatDate(service.end_date) },
     { label: "Số ngày còn lại", value: `${remainingDays} ngày` },
-    { label: "Số buổi của gói", value: SESSIONS_BY_PACKAGE[Number(service.package_id)] || "-" },
+    {
+      label: "Số buổi còn lại",
+      value:
+        Number(service.sessions) >= UNLIMITED_SESSIONS
+          ? "Không giới hạn"
+          : service.remaining_sessions != null
+          ? `${service.remaining_sessions} / ${service.sessions} buổi`
+          : "-",
+    },
   ];
 
   return (

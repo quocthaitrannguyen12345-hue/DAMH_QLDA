@@ -5,7 +5,9 @@ import api from "../../../API/api";
 import ServicePay from "./ServicePay";
 import "./ServicePage.css";
 
-const plans = [
+// Thiết kế (icon, màu, quyền lợi) của 3 gói mặc định, theo id gói trong database.
+// Tên, giá, thời hạn, số buổi lấy từ API getPackages (QW-49).
+const PLAN_TEMPLATES = [
   {
     key: "normal",
     dbId: 1,
@@ -79,6 +81,56 @@ const plans = [
   },
 ];
 
+const UNLIMITED_SESSIONS = 999;
+
+// Mẫu cho gói mới do admin thêm (chưa có thiết kế riêng)
+const GENERIC_TEMPLATE = {
+  icon: "🌿",
+  name: "GÓI HỘI VIÊN",
+  cardClass: "",
+  iconClass: "svc-card-icon--normal",
+  checkClass: "svc-feature-check--normal",
+  btnClass: "svc-btn--normal",
+  btnLabel: "Đăng ký gói →",
+  badge: null,
+  features: [
+    { text: "Đặt và hủy lớp trực tuyến chủ động", isNew: false },
+    { text: "Trợ lý THREE AI hỗ trợ 24/7", isNew: false },
+  ],
+};
+
+// Ghép dữ liệu gói từ database với thiết kế hiển thị
+function buildPlan(pkg) {
+  const id = Number(pkg.id);
+  const template = PLAN_TEMPLATES.find((t) => t.dbId === id);
+  const days = Number(pkg.duration_days) || 30;
+  const sessions = Number(pkg.sessions) || 0;
+  const unlimited = sessions >= UNLIMITED_SESSIONS;
+  const sessionText = unlimited ? "Không giới hạn" : `${sessions} buổi`;
+  const sessionFeature = unlimited
+    ? `Không giới hạn số buổi tập / ${days} ngày`
+    : `${sessions} buổi tập trong vòng ${days} ngày`;
+  const tagline = template ? template.desc.split("—")[1]?.trim() : "";
+
+  const base = template || GENERIC_TEMPLATE;
+  // Bỏ dòng số buổi cũ trong danh sách quyền lợi, thay bằng số buổi từ database
+  const otherFeatures = (base.features || []).filter(
+    (f) => !/buổi tập/i.test(f.text)
+  );
+
+  return {
+    ...base,
+    key: template ? template.key : `pkg-${id}`,
+    dbId: id,
+    duration_days: days,
+    title: `Gói ${pkg.name}`,
+    desc: tagline ? `${sessionText} / ${days} ngày — ${tagline}` : `${sessionText} / ${days} ngày`,
+    price: Number(pkg.price || 0).toLocaleString("vi-VN"),
+    period: days === 30 ? "/ tháng" : `/ ${days} ngày`,
+    features: [{ text: sessionFeature, isNew: false }, ...otherFeatures],
+  };
+}
+
 export default function ServicePage() {
   const navigate    = useNavigate();
   const user        = useSelector((state) => state.auth.user);
@@ -88,6 +140,21 @@ export default function ServicePage() {
   const [selectedPlan,     setSelectedPlan]     = useState(null);
   const [showSwitchAlert,  setShowSwitchAlert]  = useState(false);
   const [pendingPlan,      setPendingPlan]      = useState(null);
+  // QW-49: danh sách gói lấy từ database (chỉ gói đang hiển thị); mặc định dùng 3 gói mẫu
+  const [plans,            setPlans]            = useState(PLAN_TEMPLATES);
+
+  useEffect(() => {
+    api
+      .get("ServiceController.php", { params: { action: "getPackages", activeOnly: "1" } })
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data.packages)) {
+          setPlans(res.data.packages.map(buildPlan));
+        }
+      })
+      .catch(() => {
+        // Không tải được → giữ 3 gói mẫu
+      });
+  }, []);
 
   // Fetch user's active service
   useEffect(() => {
@@ -202,7 +269,7 @@ export default function ServicePage() {
                 <div className="svc-price">
                   <span className="svc-price-amount">{plan.price}</span>
                   <span className="svc-price-currency">VNĐ</span>
-                  <span className="svc-price-period">/ tháng</span>
+                  <span className="svc-price-period">{plan.period || "/ tháng"}</span>
                 </div>
               </div>
 

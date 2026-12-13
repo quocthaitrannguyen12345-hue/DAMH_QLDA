@@ -29,6 +29,7 @@ try {
         case 'createPackage':  createPackage();  break;
         case 'updatePackage':  updatePackage();  break;
         case 'deletePackage':  deletePackage();  break;
+        case 'togglePackage':  togglePackage();  break;
         case 'getUserService': getUserService(); break;
         case 'createActive':   createActive();   break;
         case 'getAll':               getAll();               break;
@@ -51,8 +52,22 @@ try {
 
 function getPackages() {
     global $serviceModel;
-    $packages = $serviceModel->getPackages();
+    // QW-49: activeOnly=1 → chỉ gói đang hiển thị (trang Gói hội viên của khách)
+    $activeOnly = isset($_GET['activeOnly']) && $_GET['activeOnly'] === '1';
+    $packages = $serviceModel->getPackages($activeOnly);
     echo json_encode(['success' => true, 'packages' => $packages]);
+}
+
+// QW-49: đọc số buổi của gói (1–999, 999 = không giới hạn). Trả về [ok, value|null, message]
+function parsePackageSessions(array $data, bool $required) {
+    if (!array_key_exists('sessions', $data) || $data['sessions'] === '' || $data['sessions'] === null) {
+        return $required ? [true, 12, ''] : [true, null, ''];
+    }
+    $raw = $data['sessions'];
+    if (!is_numeric($raw) || (int)$raw < 1 || (int)$raw > 999 || (float)$raw != (int)$raw) {
+        return [false, null, 'Số buổi phải là số nguyên từ 1 đến 999 (999 = không giới hạn)'];
+    }
+    return [true, (int)$raw, ''];
 }
 
 function createPackage() {
@@ -86,7 +101,14 @@ function createPackage() {
         return;
     }
 
-    [$ok, $message, $package] = $serviceModel->createPackage($name, (float)$priceRaw, (int)$durationRaw);
+    [$sessionsOk, $sessions, $sessionsMsg] = parsePackageSessions($data, true);
+    if (!$sessionsOk) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $sessionsMsg]);
+        return;
+    }
+
+    [$ok, $message, $package] = $serviceModel->createPackage($name, (float)$priceRaw, (int)$durationRaw, $sessions);
     if (!$ok) {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => $message]);
@@ -139,7 +161,14 @@ function updatePackage() {
         return;
     }
 
-    [$ok, $message, $package] = $serviceModel->updatePackage($id, $name, (float)$priceRaw, (int)$durationRaw);
+    [$sessionsOk, $sessions, $sessionsMsg] = parsePackageSessions($data, false);
+    if (!$sessionsOk) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $sessionsMsg]);
+        return;
+    }
+
+    [$ok, $message, $package] = $serviceModel->updatePackage($id, $name, (float)$priceRaw, (int)$durationRaw, $sessions);
     if (!$ok) {
         http_response_code(400);
         echo json_encode(['success' => false, 'message' => $message]);
@@ -180,6 +209,34 @@ function deletePackage() {
     }
 
     echo json_encode(['success' => true, 'message' => $message]);
+}
+
+// QW-49: ẩn / hiện gói tập. Body: { "id": 4, "is_active": 0 }
+function togglePackage() {
+    global $serviceModel;
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT'], true)) {
+        http_response_code(405);
+        echo json_encode(['success' => false, 'message' => 'Method not allowed']);
+        return;
+    }
+
+    $data = json_decode(file_get_contents("php://input"), true) ?? [];
+    $id = isset($data['id']) ? (int)$data['id'] : (isset($data['packageId']) ? (int)$data['packageId'] : 0);
+    if ($id <= 0 || !array_key_exists('is_active', $data)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => 'Thiếu id gói tập hoặc trạng thái is_active']);
+        return;
+    }
+
+    $active = filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
+    [$ok, $message, $package] = $serviceModel->setPackageActive($id, $active);
+    if (!$ok) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'message' => $message]);
+        return;
+    }
+
+    echo json_encode(['success' => true, 'message' => $message, 'package' => $package]);
 }
 
 function getUserService() {
