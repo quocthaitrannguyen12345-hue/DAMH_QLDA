@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
@@ -55,11 +55,11 @@ class MemberConfirmationController {
         $adminId = isset($input['adminId']) ? (int)$input['adminId'] : 0;
 
         if ($code === '') {
-            sendJsonResponse(['success' => false, 'message' => 'MÃ£ xÃ¡c nháº­n khÃ´ng há»£p lá»‡'], 400);
+            sendJsonResponse(['success' => false, 'message' => 'Mã xác nhận không hợp lệ'], 400);
         }
 
         if ($this->model->existsByCode($code)) {
-            sendJsonResponse(['success' => false, 'message' => 'MÃ£ nÃ y Ä‘Ã£ Ä‘Æ°á»£c xÃ¡c nháº­n trÆ°á»›c Ä‘Ã³'], 409);
+            sendJsonResponse(['success' => false, 'message' => 'Mã này đã được xác nhận trước đó'], 409);
         }
 
         try {
@@ -75,11 +75,11 @@ class MemberConfirmationController {
 
             sendJsonResponse([
                 'success' => true,
-                'message' => 'XÃ¡c nháº­n thÃ nh viÃªn thÃ nh cÃ´ng',
+                'message' => 'Xác nhận thành viên thành công',
                 'confirmationId' => $id,
             ], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 
@@ -94,11 +94,10 @@ class MemberConfirmationController {
             $users = $this->model->getUserActivitySummary();
             sendJsonResponse(['success' => true, 'users' => $users], 200);
         } catch (Exception $e) {
-            sendJsonResponse(['success' => false, 'message' => 'Lá»—i: ' . $e->getMessage()], 500);
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi: ' . $e->getMessage()], 500);
         }
     }
 }
 
 $controller = new MemberConfirmationController();
 $controller->handleRequest();
-
