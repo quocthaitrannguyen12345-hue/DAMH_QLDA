@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * Bộ điều phối trung tâm cho 2 hệ thống AI của THREEYOGA:
  * - botType = 'sales'    -> Gọi modules/AI_01_SalesChatbot/SalesChatbotAI.php (Bong bóng tư vấn gói tập & bán sản phẩm)
@@ -44,4 +44,3 @@ if ($botType === 'pt_coach') {
     $result = $salesBot->respond($message);
     sendJsonResponse($result, 200);
 }
-

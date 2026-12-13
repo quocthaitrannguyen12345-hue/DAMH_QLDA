@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // WishlistController.php - Xử lý giỏ hàng
 
 // ===== SET CORS HEADERS TRƯỚC ALL KHÁC =====
@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit(json_encode(['success' => true]));
 }
 
-require_once '/WishlistModel.php';
+require_once __DIR__ . '/WishlistModel.php';
 require_once __DIR__ . '/../../config/database.php';
 
 try {
@@ -104,4 +104,3 @@ try {
     ], JSON_UNESCAPED_UNICODE);
 }
 ?>
-

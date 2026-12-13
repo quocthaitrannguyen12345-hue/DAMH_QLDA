@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
@@ -98,4 +98,3 @@ class RegisterController {
 
 $registerController = new RegisterController();
 $registerController->register();
-

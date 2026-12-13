@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
@@ -242,4 +242,3 @@ class AuthController {
 $authController = new AuthController();
 $authController->handleRequest();
 ?>
-

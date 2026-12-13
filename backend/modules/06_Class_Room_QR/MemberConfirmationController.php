@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
@@ -101,4 +101,3 @@ class MemberConfirmationController {
 
 $controller = new MemberConfirmationController();
 $controller->handleRequest();
-

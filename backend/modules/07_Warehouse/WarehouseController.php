@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
@@ -388,4 +388,3 @@ class WarehouseController {
 
 $controller = new WarehouseController();
 $controller->handleRequest();
-
