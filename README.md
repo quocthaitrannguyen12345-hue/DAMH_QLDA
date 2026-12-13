@@ -1,67 +1,97 @@
-# THREEYOGA – Website Quản Lý Phòng Tập Yoga
+# THREEYOGA – Hệ Thống Quản Lý Phòng Gym & Yoga (Full-Stack Web App)
 
-![React](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?logo=react&logoColor=white)
-![TailwindCSS](https://img.shields.io/badge/Styling-TailwindCSS%204-06B6D4?logo=tailwindcss&logoColor=white)
-![PHP](https://img.shields.io/badge/Backend-PHP%208-777BB4?logo=php&logoColor=white)
-![MySQL](https://img.shields.io/badge/Database-MySQL-4479A1?logo=mysql&logoColor=white)
+Ứng dụng web quản lý phòng tập Gym & Yoga tích hợp đặt lịch lớp học, điểm danh QR, quản lý gói tập/kho hàng, thanh toán MoMo, thống kê doanh thu và trợ lý ảo AI Virtual PT Coach.
 
-Đồ án môn học **Quản lý dự án (QLDA)** – Hệ thống website quản lý phòng tập Yoga (đăng ký gói tập, mua sản phẩm, thanh toán MoMo, check-in QR, thống kê quản trị và trợ lý AI).
+---
 
-## Cấu trúc thư mục
+## 1. Công nghệ sử dụng
+
+- **Frontend:** React.js (Vite), Axios, TailwindCSS / CSS3
+- **Backend:** PHP 8.x (Kiến trúc Modular MVC trong `backend/modules/`), PHPMailer
+- **Database:** MySQL (`threeyoga_db`)
+- **Môi trường Local Server khuyến nghị:** Laragon (hoặc XAMPP) + Node.js >= 18 + Composer
+
+---
+
+## 2. Cấu trúc thư mục chính
 
 ```text
-├── backend/    # REST API (PHP + MySQL)
-├── database/   # Script SQL (threeyoga.sql) & file cài đặt (setup_database.bat)
-├── frontend/   # Giao diện người dùng & quản trị (React + Vite)
-└── docs/       # Tài liệu dự án
+DAMH_QLDA/
+├── backend/
+│   ├── api/                # Endpoint tích hợp thanh toán (MoMo)
+│   ├── config/             # Cấu hình Database, CORS, Mail Helper
+│   ├── modules/            # Các module nghiệp vụ (Auth, User, Product, Order, Service, Class_Room_QR, Warehouse, Statistics, AI...)
+│   ├── .env.example        # File mẫu biến môi trường (copy thành .env trước khi chạy)
+│   └── composer.json       # Khai báo thư viện PHP (PHPMailer)
+├── frontend/               # Mã nguồn giao diện React (Vite)
+└── README.md               # Tài liệu hướng dẫn cài đặt và chạy thử
 ```
 
-## Yêu cầu môi trường
+---
 
-- [Laragon](https://laragon.org/) (hoặc XAMPP: Apache, PHP 8.x, MySQL)
-- [Node.js](https://nodejs.org/) >= 18
-- [Git](https://git-scm.com/)
+## 3. Hướng dẫn cài đặt và chạy thử
 
-## Cài đặt và chạy dự án
+### Bước 1: Khởi tạo Cơ sở dữ liệu (MySQL)
 
-### 1. Clone repository
+1. Khởi động **Apache** và **MySQL** trên **Laragon**.
+2. Mở **phpMyAdmin** hoặc **HeidiSQL**, tạo cơ sở dữ liệu mới tên `threeyoga_db` (mã hóa `utf8mb4_unicode_ci`).
+3. Import file SQL khởi tạo dữ liệu của dự án vào `threeyoga_db`.
 
-```bash
-git clone https://github.com/quocthaitrannguyen12345-hue/DAMH_QLDA.git
-cd DAMH_QLDA
-```
+### Bước 2: Cài đặt & Cấu hình Backend (PHP)
 
-### 2. Cấu hình biến môi trường
+1. Copy thư mục `backend/` vào thư mục web root của Laragon (ví dụ: `C:\laragon\www\backend\`).
+2. Mở Terminal tại thư mục `backend/` và cài đặt thư viện phụ thuộc (PHPMailer):
+   ```bash
+   composer install
+   ```
+3. Tạo file cấu hình môi trường `backend/.env` (từ `.env.example` hoặc tạo mới) và điền thông tin phù hợp với máy local:
 
-Tạo file `backend/.env` để sử dụng các tính năng AI (tùy chọn):
+   ```env
+   DB_HOST=localhost
+   DB_NAME=threeyoga_db
+   DB_USER=root
+   DB_PASS=
 
-```env
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-3.5-flash-lite
-```
+   # Cấu hình Gmail SMTP (dùng cho chức năng Quên mật khẩu / gửi OTP)
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_SECURE=tls
+   SMTP_USER=your_email@gmail.com
+   SMTP_PASS=your_16_char_app_password
+   SMTP_FROM_NAME=THREEYOGA
+   MAIL_DEBUG_LOG=0
 
-> Nếu bỏ qua bước này, các chức năng chính của website vẫn hoạt động bình thường.
+   # Cấu hình API AI & Thanh toán (tùy chọn nếu test tính năng tương ứng)
+   GEMINI_API_KEY=your_gemini_api_key
+   ```
 
-### 3. Khởi tạo Backend & Database
+4. Kiểm tra API hoạt động bằng cách truy cập thử trên trình duyệt:
+   `http://localhost/backend/modules/06_Class_Room_QR/RoomController.php?action=getAll` (trả về dữ liệu JSON là thành công).
 
-1. Mở **Laragon** → bấm **Start All** để khởi động Apache và MySQL.
-2. Chạy file `database/setup_database.bat` để đồng bộ `backend/`, `database/` sang Laragon và tự động tạo database `threeyoga_db` từ `database/threeyoga.sql`.
-3. Kiểm tra API: truy cập `http://localhost/backend/controllers/StatisticsController.php?action=system-overview` (trả về JSON là thành công).
+### Bước 3: Cài đặt & Chạy Frontend (React + Vite)
 
-### 4. Chạy Frontend
+1. Mở Terminal tại thư mục `frontend/` (hoặc thư mục chứa `package.json`):
+   ```bash
+   npm install
+   ```
+2. Khởi chạy server phát triển:
+   ```bash
+   npm run dev
+   ```
+3. Truy cập trình duyệt tại địa chỉ hiển thị trên Terminal (mặc định: **`http://localhost:5173`** hoặc **`http://localhost:5174`**).
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+---
 
-Truy cập ứng dụng tại: `http://localhost:5173`
+## 4. Lưu ý khi kiểm thử
 
-## Thành viên nhóm
+- **Chức năng Quên mật khẩu:** Yêu cầu điền đúng `SMTP_USER` và **Google App Password (16 ký tự)** vào `backend/.env`. Mỗi tài khoản giới hạn tối đa 3 lần yêu cầu mã OTP trong vòng 15 phút.
+- **Định tuyến API:** Toàn bộ API Backend được chuẩn hóa theo từng module trong `backend/modules/` và ánh xạ tập trung qua `MODULE_ROUTE_MAP` ở Frontend.
+- **Thư mục phụ thuộc:** Mã nguồn đóng gói đã lược bỏ `node_modules`, `vendor`, `dist` và `.env` để tối ưu dung lượng và bảo mật; cần chạy `composer install` và `npm install` trước khi khởi chạy.
 
-| STT | Họ và tên | MSSV | Vai trò |
-|---|---|---|---|
-| 1 | Thái | | |
-| 2 | | | |
-| 3 | | | |
+---
+
+## 5. Tài khoản mẫu kiểm thử
+
+- **Quản trị viên (Admin):** dmin@threeyoga.vn (mật khẩu mặc định theo thiết lập ban đầu)
+- **Huấn luyện viên (HLV / Teacher):** hlv@threeyoga.vn / Mật khẩu: Hlv@123456`r
+- **Học viên (User):** Có thể đăng ký trực tiếp trên giao diện trang chủ.

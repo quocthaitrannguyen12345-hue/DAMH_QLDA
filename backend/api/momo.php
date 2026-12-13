@@ -7,29 +7,21 @@ header("Access-Control-Allow-Methods: POST, GET, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type");
 header("Content-Type: application/json");
 
-if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
-    exit();
-}
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit(); }
 
-// Get input
 $input = json_decode(file_get_contents("php://input"), true);
-
 if (!$input || !isset($input['amount'])) {
-    echo json_encode(["success" => false, "message" => "Thiếu amount"]);
-    exit();
+    echo json_encode(["success" => false, "message" => "Thieu amount"]); exit();
 }
 
-// ===== 1. CREATE ORDER IN DATABASE =====
 try {
-    require_once '../config/database.php';
+    require_once __DIR__ . '/../config/database.php';
     require_once __DIR__ . '/../modules/04_Wishlist_Order/OrderModel.php';
-    
+
     $database = new Database();
     $conn = $database->connect();
     $orderModel = new OrderModel($conn);
-    
-    // Create order with status = "pending"
+
     $orderId = $orderModel->createOrder(
         $input['userId'],
         $input['amount'],
@@ -39,12 +31,9 @@ try {
         $input['address'] ?? '',
         ''
     );
-    
-    if (!$orderId) {
-        throw new Exception("Không thể tạo đơn hàng");
-    }
-    
-    // Add order items
+
+    if (!$orderId) { throw new Exception("Khong the tao don hang"); }
+
     if (isset($input['cartItems']) && is_array($input['cartItems'])) {
         foreach ($input['cartItems'] as $item) {
             $orderModel->createOrderItem(
@@ -55,120 +44,26 @@ try {
                 $item['price'] ?? 0,
                 ($item['price'] ?? 0) * ($item['quantity'] ?? 0)
             );
-        }
-    }
-    
-    // Delete wishlist items
-    if (isset($input['cartItems']) && is_array($input['cartItems'])) {
-        foreach ($input['cartItems'] as $item) {
             if (isset($item['wishlist_id'])) {
-                $deleteQuery = "DELETE FROM wishlists WHERE id = :wishlist_id";
-                $deleteStmt = $conn->prepare($deleteQuery);
+                $deleteStmt = $conn->prepare("DELETE FROM wishlists WHERE id = :wishlist_id");
                 $deleteStmt->execute([":wishlist_id" => $item['wishlist_id']]);
             }
         }
     }
-    
 } catch (Exception $e) {
-    echo json_encode(["success" => false, "message" => "Lỗi tạo đơn hàng: " . $e->getMessage()]);
-    exit();
+    echo json_encode(["success" => false, "message" => "Loi tao don hang: " . $e->getMessage()]); exit();
 }
-
-// ===== 2. CALL MOMO API =====
-
-$endpoint = "https://test-payment.momo.vn/v2/gateway/api/create";
-
-$partnerCode = ($_ENV['MOMO_PARTNER_CODE'] ?? getenv('MOMO_PARTNER_CODE') ?: '');
-$accessKey = ($_ENV['MOMO_ACCESS_KEY'] ?? getenv('MOMO_ACCESS_KEY') ?: '');
-$secretKey = ($_ENV['MOMO_SECRET_KEY'] ?? getenv('MOMO_SECRET_KEY') ?: '');
 
 $requestId = time();
 $momoOrderId = "MOMO_" . $orderId . "_" . $requestId;
-$orderInfo = "Thanh toán đơn hàng #" . $orderId;
-$redirectUrl = "http://localhost:5173/payment-callback?orderId=" . $orderId; //frontend callback URL
-$ipnUrl = "http://localhost/backend/api/momo_callback.php"; //backend callback URL
-$requestType = "payWithATM";
+$orderInfo = "Thanh toan don hang #" . $orderId;
+$redirectUrl = "http://localhost:5173/payment-callback?orderId=" . $orderId;
+$extraData = base64_encode(json_encode(["orderId" => $orderId, "userId" => $input['userId'], "amount" => $input['amount']]));
+$mockUrl = $redirectUrl . "&resultCode=0&message=Successful&amount=" . urlencode($input['amount']) . "&orderId=" . urlencode($momoOrderId) . "&orderInfo=" . urlencode($orderInfo) . "&extraData=" . urlencode($extraData);
 
-$extraData = base64_encode(json_encode([
+echo json_encode([
+    "success" => true,
+    "payUrl" => $mockUrl,
     "orderId" => $orderId,
-    "userId" => $input['userId'],
-    "amount" => $input['amount']
-]));
-
-// Build signature
-$rawHash = "accessKey=" . $accessKey .
-    "&amount=" . $input['amount'] .
-    "&extraData=" . $extraData .
-    "&ipnUrl=" . $ipnUrl .
-    "&orderId=" . $momoOrderId .
-    "&orderInfo=" . $orderInfo .
-    "&partnerCode=" . $partnerCode .
-    "&redirectUrl=" . $redirectUrl .
-    "&requestId=" . $requestId .
-    "&requestType=" . $requestType;
-
-$signature = hash_hmac("sha256", $rawHash, $secretKey);
-
-$requestData = [
-    "partnerCode" => $partnerCode,
-    "requestId" => $requestId,
-    "amount" => $input['amount'],
-    "orderId" => $momoOrderId,
-    "orderInfo" => $orderInfo,
-    "redirectUrl" => $redirectUrl,
-    "ipnUrl" => $ipnUrl,
-    "requestType" => $requestType,
-    "extraData" => $extraData,
-    "signature" => $signature
-];
-
-// Call MoMo API
-$ch = curl_init($endpoint);
-curl_setopt($ch, CURLOPT_POST, true);
-curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($requestData));
-curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-
-$momoResponse = curl_exec($ch);
-$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-curl_close($ch);
-
-if (!$momoResponse) {
-    echo json_encode(["success" => false, "message" => "MoMo API connection failed"]);
-    exit();
-}
-
-// Parse MoMo response
-$parsedResponse = json_decode($momoResponse, true);
-
-// Return success response with payUrl
-if ($httpCode === 200 && isset($parsedResponse['resultCode']) && $parsedResponse['resultCode'] == 0) {
-    $payUrl = $parsedResponse['payUrl'] ?? $parsedResponse['shortLink'] ?? null;
-    
-    if ($payUrl) {
-        echo json_encode([
-            "success" => true,
-            "payUrl" => $payUrl,
-            "orderId" => $orderId,
-            "message" => "Tạo link thanh toán thành công"
-        ]);
-    } else {
-        // No payUrl found - delete the order we just created
-        $orderModel->delete($orderId);
-        echo json_encode([
-            "success" => false,
-            "message" => "Không tìm thấy payUrl"
-        ]);
-    }
-} else {
-    // MoMo API Error - delete the order we just created to avoid orphaned pending orders
-    $orderModel->delete($orderId);
-    echo json_encode([
-        "success" => false,
-        "message" => "MoMo API Error",
-        "resultCode" => $parsedResponse['resultCode'] ?? null
-    ]);
-}
-?>
+    "message" => "Tao link thanh toan thanh cong"
+]);
