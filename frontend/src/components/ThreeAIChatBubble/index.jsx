@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import api from "../../API/api";
 
@@ -8,30 +8,67 @@ const STORAGE_KEY = "threeyoga_sales_chatbot_v2";
 const DEFAULT_MESSAGES = [
   {
     sender: "bot",
-    text: "Chào bạn! Mình là Chatbot Tư vấn Gói tập & Cửa hàng THREEYOGA 🛍️\nBạn đang quan tâm đến Gói hội viên (590k / 990k / 1.490k), Lịch lớp Yoga hay muốn tìm mua Thảm tập, Phụ kiện & Thực phẩm bổ sung?",
-    followUp: "Hãy chọn nhanh một danh mục bên dưới hoặc nhập tên sản phẩm bạn cần tìm nhé!",
+    text: "Chào bạn! Mình là Trợ lý AI Tư vấn của THREEYOGA 🧘‍♀️\nBạn đang quan tâm đến Gói hội viên (590k / 990k / 1.490k), Lịch lớp Yoga & chỗ trống, hay dụng cụ tập luyện?",
+    followUp: "Chọn nhanh một gợi ý bên dưới hoặc đặt câu hỏi bất kỳ cho mình nhé!",
     products: [],
     suggestedAction: { label: "Xem Gói hội viên →", path: "/service" },
     time: "Hôm nay",
   },
 ];
 
-const QUICK_SALES_PROMPTS = [
-  "So sánh 3 gói hội viên",
-  "Mua Thảm tập & Phụ kiện Yoga",
-  "Thực phẩm bổ sung Whey / BCAA",
-  "Thiết bị & Tạ tập tại nhà",
-  "Combo cho người mới bắt đầu",
-  "Xem lịch 4 lớp Yoga",
-];
+const PAGE_QUICK_PROMPTS = {
+  "/service": [
+    "So sánh 3 gói hội viên",
+    "Tư vấn gói cho người mới bắt đầu",
+    "Chính sách gia hạn cộng dồn ngày",
+    "Thanh toán MoMo hay tại quầy?",
+  ],
+  "/class": [
+    "Xem lịch các lớp Yoga",
+    "Người mới nên học Hatha hay Vinyasa?",
+    "Quy định đặt lớp & điểm danh QR",
+    "So sánh 3 gói hội viên",
+  ],
+  "/product": [
+    "Mua Thảm tập & Phụ kiện Yoga",
+    "Combo cho người mới bắt đầu",
+    "Thực phẩm bổ sung Whey / BCAA",
+    "Thiết bị & Tạ tập tại nhà",
+  ],
+  default: [
+    "So sánh 3 gói hội viên",
+    "Xem lịch các lớp Yoga",
+    "Combo cho người mới bắt đầu",
+    "Mua Thảm tập & Phụ kiện Yoga",
+    "Giờ mở cửa & địa chỉ phòng tập",
+  ],
+};
+
+function getPromptsForPath(pathname) {
+  if (pathname.startsWith("/service")) return PAGE_QUICK_PROMPTS["/service"];
+  if (pathname.startsWith("/class")) return PAGE_QUICK_PROMPTS["/class"];
+  if (pathname.startsWith("/product") || pathname.startsWith("/ProductDetail")) {
+    return PAGE_QUICK_PROMPTS["/product"];
+  }
+  return PAGE_QUICK_PROMPTS.default;
+}
 
 export default function ThreeAIChatBubble() {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useSelector((state) => state.auth.user);
+
   const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [engineLabel, setEngineLabel] = useState("THREE AI • Online 24/7");
+  const [dynamicSuggestions, setDynamicSuggestions] = useState([]);
+
   const chatEndRef = useRef(null);
+  const inputRef = useRef(null);
+  const isOpenRef = useRef(isOpen);
 
   const [messages, setMessages] = useState(() => {
     try {
@@ -43,17 +80,109 @@ export default function ThreeAIChatBubble() {
     return DEFAULT_MESSAGES;
   });
 
-  const updateMessages = (updater) => {
+  const messagesRef = useRef(messages);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+    if (isOpen) {
+      setUnreadCount(0);
+      setTimeout(() => inputRef.current?.focus(), 120);
+    }
+  }, [isOpen]);
+
+  const updateMessages = useCallback((updater) => {
     setMessages((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
-        // Ignore
+        // Ignore quota errors
       }
       return next;
     });
-  };
+  }, []);
+
+  const getNowTime = () =>
+    new Date().toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+
+  const sendQuestion = useCallback(
+    async (questionText) => {
+      const trimmed = (questionText || "").trim();
+      if (!trimmed) return;
+
+      const historyPayload = messagesRef.current.slice(-10).map((m) => ({
+        sender: m.sender,
+        text: m.text,
+      }));
+
+      const userMsg = {
+        sender: "user",
+        text: trimmed,
+        time: getNowTime(),
+      };
+      updateMessages((prev) => [...prev, userMsg]);
+      setIsTyping(true);
+
+      try {
+        const res = await api.post("AIController.php", {
+          botType: "sales",
+          userId: user?.id || null,
+          currentPath: location.pathname,
+          history: historyPayload,
+          message: trimmed,
+        });
+        if (res.data?.success) {
+          if (res.data.engine) {
+            setEngineLabel(
+              res.data.usingGemini
+                ? `Gemini AI • Online 24/7`
+                : `THREE AI • Online 24/7`
+            );
+          }
+          if (Array.isArray(res.data.suggestions) && res.data.suggestions.length > 0) {
+            setDynamicSuggestions(res.data.suggestions);
+          }
+          updateMessages((prev) => [
+            ...prev,
+            {
+              sender: "bot",
+              text: res.data.reply,
+              followUp: res.data.followUp,
+              products: res.data.products || [],
+              suggestedAction: res.data.suggestedAction,
+              time: getNowTime(),
+            },
+          ]);
+          if (!isOpenRef.current) {
+            setUnreadCount((c) => c + 1);
+          }
+        } else {
+          throw new Error("Fallback");
+        }
+      } catch {
+        updateMessages((prev) => [
+          ...prev,
+          {
+            sender: "bot",
+            text: "THREEYOGA hiện có 3 gói hội viên (Khởi đầu 590k, Cân bằng 990k, Bứt phá 1.490k), lịch lớp Yoga hàng tuần cùng cửa hàng phụ kiện chính hãng.",
+            followUp: "Bạn muốn xem bảng giá gói tập hay lịch lớp học?",
+            products: [],
+            suggestedAction: { label: "Xem Gói hội viên →", path: "/service" },
+            time: getNowTime(),
+          },
+        ]);
+      } finally {
+        setIsTyping(false);
+      }
+    },
+    [location.pathname, updateMessages, user?.id]
+  );
 
   useEffect(() => {
     const handleOpenEvent = (e) => {
@@ -64,7 +193,7 @@ export default function ThreeAIChatBubble() {
     };
     window.addEventListener("open-three-ai", handleOpenEvent);
     return () => window.removeEventListener("open-three-ai", handleOpenEvent);
-  }, []);
+  }, [sendQuestion]);
 
   useEffect(() => {
     if (isOpen) {
@@ -72,98 +201,64 @@ export default function ThreeAIChatBubble() {
     }
   }, [messages, isOpen, isTyping]);
 
-  const getNowTime = () =>
-    new Date().toLocaleTimeString("vi-VN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  // Khi chuyển trang, ưu tiên gợi ý ngữ cảnh của trang mới nếu chưa có hội thoại sâu
+  useEffect(() => {
+    setDynamicSuggestions([]);
+  }, [location.pathname]);
 
-  const sendQuestion = async (questionText) => {
-    const trimmed = (questionText || "").trim();
-    if (!trimmed || isTyping) return;
-
-    const userMsg = {
-      sender: "user",
-      text: trimmed,
-      time: getNowTime(),
-    };
-    updateMessages((prev) => [...prev, userMsg]);
-    setIsTyping(true);
-
-    try {
-      const res = await api.post("AIController.php", {
-        botType: "sales",
-        message: trimmed,
-      });
-      if (res.data?.success) {
-        updateMessages((prev) => [
-          ...prev,
-          {
-            sender: "bot",
-            text: res.data.reply,
-            followUp: res.data.followUp,
-            products: res.data.products || [],
-            suggestedAction: res.data.suggestedAction,
-            time: getNowTime(),
-          },
-        ]);
-      } else {
-        throw new Error("Fallback");
-      }
-    } catch {
-      updateMessages((prev) => [
-        ...prev,
-        {
-          sender: "bot",
-          text: "THREEYOGA hiện có 3 gói hội viên (Khởi đầu 590k, Cân bằng 990k, Bứt phá 1.490k) cùng cửa hàng Thảm tập, Phụ kiện Yoga và Whey Protein chính hãng.",
-          followUp: "Bạn muốn xem bảng giá gói tập hay cửa hàng sản phẩm?",
-          products: [],
-          suggestedAction: { label: "Mở Cửa hàng Sản phẩm →", path: "/product" },
-          time: getNowTime(),
-        },
-      ]);
-    } finally {
-      setIsTyping(false);
-    }
+  const handleResetChat = () => {
+    setDynamicSuggestions([]);
+    updateMessages(DEFAULT_MESSAGES);
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!input.trim()) return;
+    if (!input.trim() || isTyping) return;
     const text = input;
     setInput("");
     void sendQuestion(text);
   };
 
+  const activePrompts =
+    dynamicSuggestions.length > 0
+      ? dynamicSuggestions
+      : getPromptsForPath(location.pathname);
+
   return (
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-      {/* 1. SALES & PACKAGE CHATBOX POPUP */}
+      {/* 1. EMBEDDED CHATBOT POPUP WIDGET */}
       {isOpen && (
-        <div className="mb-3 w-[360px] sm:w-[420px] h-[560px] max-h-[84vh] bg-white rounded-3xl shadow-2xl border border-purple-200/90 flex flex-col overflow-hidden">
+        <div
+          className={`mb-3 bg-white rounded-3xl shadow-2xl border border-purple-200/90 flex flex-col overflow-hidden transition-all duration-200 ${
+            isExpanded
+              ? "w-[380px] sm:w-[500px] h-[660px] max-h-[88vh]"
+              : "w-[360px] sm:w-[420px] h-[560px] max-h-[84vh]"
+          }`}
+        >
           {/* Header */}
-          <div className="bg-[#1E162B] text-white px-5 py-3.5 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="relative">
+          <div className="bg-[#1E162B] text-white px-4 py-3.5 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="relative shrink-0">
                 <img
                   src="/images/logo/logo.png"
-                  alt="THREE AI Shop"
+                  alt="THREE AI"
                   className="w-10 h-10 rounded-full object-contain bg-white/10 p-1"
                 />
                 <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#1E162B]" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h4 className="text-sm font-black tracking-wide text-white">
-                    THREE AI • TƯ VẤN &amp; SHOP
+                  <h4 className="text-sm font-black tracking-wide text-white truncate">
+                    THREE AI • TRỢ LÝ ẢO
                   </h4>
                 </div>
-                <p className="text-[11px] text-purple-200">
-                  Tư vấn gói tập, lịch lớp &amp; sản phẩm 24/7
+                <p className="text-[11px] text-emerald-300 font-semibold truncate">
+                  ● {engineLabel}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {user && (
                 <button
                   type="button"
@@ -172,16 +267,24 @@ export default function ThreeAIChatBubble() {
                     navigate("/ai-coach");
                   }}
                   className="px-2.5 py-1 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-[#FCD34D] text-[10px] font-extrabold transition cursor-pointer"
-                  title="Chuyển sang AI Huấn luyện viên cá nhân (THREE AI PT)"
+                  title="Mở Studio AI Huấn luyện viên cá nhân"
                 >
-                  ✦ AI PT →
+                  ✦ AI PT
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => updateMessages(DEFAULT_MESSAGES)}
+                onClick={() => setIsExpanded((prev) => !prev)}
+                className="hidden sm:flex w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-purple-200 items-center justify-center text-xs transition cursor-pointer"
+                title={isExpanded ? "Thu nhỏ khung chat" : "Mở rộng khung chat"}
+              >
+                {isExpanded ? "⤡" : "⤢"}
+              </button>
+              <button
+                type="button"
+                onClick={handleResetChat}
                 className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-purple-200 flex items-center justify-center text-xs transition cursor-pointer"
-                title="Làm mới đoạn chat"
+                title="Làm mới đoạn hội thoại"
               >
                 ↻
               </button>
@@ -189,11 +292,23 @@ export default function ThreeAIChatBubble() {
                 type="button"
                 onClick={() => setIsOpen(false)}
                 className="w-8 h-8 rounded-full bg-white/10 hover:bg-red-500/80 text-white flex items-center justify-center text-xs font-bold transition cursor-pointer"
-                title="Thu gọn"
+                title="Thu gọn xuống góc màn hình"
               >
                 ✕
               </button>
             </div>
+          </div>
+
+          {/* Context Banner */}
+          <div className="px-4 py-1.5 bg-[#F3EEFF] border-b border-purple-100 flex items-center justify-between text-[11px] text-[#5B21B6] shrink-0">
+            <span className="font-semibold truncate">
+              {user
+                ? `Xin chào, ${user.full_name || user.username}`
+                : "Hỗ trợ tư vấn gói tập, lịch lớp & cửa hàng"}
+            </span>
+            <span className="text-[10px] text-purple-500 font-medium shrink-0 ml-2">
+              Lưu hội thoại tự động
+            </span>
           </div>
 
           {/* Messages Body */}
@@ -201,9 +316,9 @@ export default function ThreeAIChatBubble() {
             {messages.map((msg, idx) =>
               msg.sender === "user" ? (
                 <div key={idx} className="flex justify-end">
-                  <div className="bg-[#EDE9FE] text-[#5B21B6] font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[82%] shadow-xs">
+                  <div className="bg-[#7C3AED] text-white font-medium text-xs sm:text-sm px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[82%] shadow-xs">
                     <p>{msg.text}</p>
-                    <span className="block text-[10px] text-purple-400 text-right mt-1">
+                    <span className="block text-[10px] text-purple-200 text-right mt-1">
                       {msg.time}
                     </span>
                   </div>
@@ -215,7 +330,7 @@ export default function ThreeAIChatBubble() {
                     alt="THREE AI"
                     className="w-7 h-7 rounded-full object-contain bg-[#1E162B] p-1 shrink-0 mt-1"
                   />
-                  <div className="max-w-[88%] space-y-2">
+                  <div className="max-w-[88%] space-y-1.5">
                     <div className="bg-white border border-purple-100 text-gray-700 text-xs sm:text-sm p-3.5 rounded-2xl rounded-tl-sm shadow-xs space-y-2 leading-relaxed">
                       <p className="whitespace-pre-line">{msg.text}</p>
                       {msg.followUp && (
@@ -282,20 +397,21 @@ export default function ThreeAIChatBubble() {
             {isTyping && (
               <div className="flex items-center gap-2 text-xs text-[#7C3AED] font-semibold pl-2">
                 <span className="animate-pulse">●</span>
-                <span>Đang tìm gói tập &amp; sản phẩm phù hợp...</span>
+                <span>THREE AI đang soạn câu trả lời...</span>
               </div>
             )}
             <div ref={chatEndRef} />
           </div>
 
-          {/* Quick Sales Prompts */}
-          <div className="px-3.5 py-2.5 bg-white border-t border-purple-100/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-            {QUICK_SALES_PROMPTS.map((prompt, i) => (
+          {/* Contextual Quick Prompts */}
+          <div className="px-3.5 py-2 bg-white border-t border-purple-100/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+            {activePrompts.map((prompt, i) => (
               <button
                 key={i}
                 type="button"
+                disabled={isTyping}
                 onClick={() => void sendQuestion(prompt)}
-                className="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#F3EEFF] text-[#6D28D9] hover:bg-[#7C3AED] hover:text-white whitespace-nowrap transition-colors shrink-0 cursor-pointer"
+                className="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#F3EEFF] text-[#6D28D9] hover:bg-[#7C3AED] hover:text-white disabled:opacity-50 whitespace-nowrap transition-colors shrink-0 cursor-pointer"
               >
                 {prompt}
               </button>
@@ -308,15 +424,16 @@ export default function ThreeAIChatBubble() {
             className="p-3 bg-white border-t border-gray-100 flex items-center gap-2 shrink-0"
           >
             <input
+              ref={inputRef}
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Hỏi về gói tập, thảm tập, tạ tay, Whey..."
+              placeholder="Nhập câu hỏi về gói tập, lịch lớp, sản phẩm..."
               className="flex-1 text-xs sm:text-sm px-4 py-2.5 rounded-full bg-gray-50 border border-gray-200 focus:outline-none focus:border-[#7C3AED] text-gray-800"
             />
             <button
               type="submit"
-              disabled={isTyping}
+              disabled={isTyping || !input.trim()}
               className="w-9 h-9 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-50 text-white flex items-center justify-center text-xs font-bold shrink-0 shadow-md shadow-purple-500/25 transition cursor-pointer"
               title="Gửi tin nhắn"
             >
@@ -326,18 +443,23 @@ export default function ThreeAIChatBubble() {
         </div>
       )}
 
-      {/* 2. FLOATING BUBBLE BUTTON */}
+      {/* 2. FLOATING BUBBLE TRIGGER BUTTON */}
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="group flex items-center gap-2.5 px-5 py-3 rounded-full bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#9333EA] hover:from-[#5B21B6] hover:to-[#7E22CE] text-white font-extrabold text-xs sm:text-sm shadow-2xl shadow-purple-700/40 hover:scale-105 transition-all duration-300 cursor-pointer border border-purple-400/30"
+        className="relative group flex items-center gap-2.5 px-5 py-3 rounded-full bg-gradient-to-r from-[#6D28D9] via-[#7C3AED] to-[#9333EA] hover:from-[#5B21B6] hover:to-[#7E22CE] text-white font-extrabold text-xs sm:text-sm shadow-2xl shadow-purple-700/40 hover:scale-105 transition-all duration-300 cursor-pointer border border-purple-400/30"
       >
         <span className="text-[#FCD34D] text-base leading-none animate-pulse">
           ✦
         </span>
         <span className="tracking-wide">
-          {isOpen ? "Đóng Chatbox" : "THREE AI"}
+          {isOpen ? "Thu gọn Chat" : "THREE AI"}
         </span>
+        {!isOpen && unreadCount > 0 && (
+          <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+            {unreadCount}
+          </span>
+        )}
       </button>
     </div>
   );
