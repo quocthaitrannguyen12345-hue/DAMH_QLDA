@@ -4,6 +4,21 @@ import { useSelector } from "react-redux";
 import api from "../../API/api";
 
 const STORAGE_KEY = "threeyoga_sales_chatbot_v2";
+const SESSION_STORAGE_KEY = "threeyoga_chat_session_key";
+const HANDOFF_STORAGE_KEY = "threeyoga_chat_handoff_state";
+
+function createOrLoadSessionKey() {
+  try {
+    const existing = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (existing && existing.length >= 10) return existing;
+    const fresh =
+      "ty_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
+    localStorage.setItem(SESSION_STORAGE_KEY, fresh);
+    return fresh;
+  } catch {
+    return "ty_" + Date.now();
+  }
+}
 
 const DEFAULT_MESSAGES = [
   {
@@ -71,6 +86,18 @@ export default function ThreeAIChatBubble() {
   const [showFaqDrawer, setShowFaqDrawer] = useState(false);
   const [selectedFaqCat, setSelectedFaqCat] = useState("Tất cả");
 
+  const [sessionKey, setSessionKey] = useState(() => createOrLoadSessionKey());
+  const [handoffStatus, setHandoffStatus] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HANDOFF_STORAGE_KEY) || "null");
+      return saved?.status || "bot_active";
+    } catch {
+      return "bot_active";
+    }
+  });
+  const [assignedStaff, setAssignedStaff] = useState(null);
+  const lastServerMsgIdRef = useRef(0);
+
   const chatEndRef = useRef(null);
   const inputRef = useRef(null);
   const isOpenRef = useRef(isOpen);
@@ -126,15 +153,167 @@ export default function ThreeAIChatBubble() {
       minute: "2-digit",
     });
 
+  const syncHandoffState = useCallback((statusVal) => {
+    setHandoffStatus(statusVal);
+    try {
+      localStorage.setItem(
+        HANDOFF_STORAGE_KEY,
+        JSON.stringify({ status: statusVal })
+      );
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  // Tự động kiểm tra tin nhắn mới từ Nhân viên tư vấn khi đang ở chế độ Handoff (QW-60)
+  useEffect(() => {
+    if (!isOpen || handoffStatus === "bot_active") return undefined;
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await api.post("AIController.php", {
+          action: "pollHandoff",
+          sessionKey,
+          afterMessageId: lastServerMsgIdRef.current,
+        });
+        if (cancelled || !res.data?.success) return;
+
+        if (res.data.assignedStaff) {
+          setAssignedStaff(res.data.assignedStaff);
+        }
+        if (res.data.handoffStatus) {
+          if (res.data.handoffStatus === "closed") {
+            syncHandoffState("bot_active");
+          } else if (res.data.handoffStatus !== handoffStatus) {
+            syncHandoffState(res.data.handoffStatus);
+          }
+        }
+
+        const incoming = Array.isArray(res.data.newMessages)
+          ? res.data.newMessages
+          : [];
+        if (incoming.length > 0) {
+          const maxId = Math.max(
+            lastServerMsgIdRef.current,
+            ...incoming.map((m) => Number(m.id) || 0)
+          );
+          lastServerMsgIdRef.current = maxId;
+
+          updateMessages((prev) => {
+            const existingIds = new Set(
+              prev.filter((x) => x.serverMsgId).map((x) => Number(x.serverMsgId))
+            );
+            const toAppend = incoming
+              .filter((m) => !existingIds.has(Number(m.id)))
+              .map((m) => ({
+                serverMsgId: Number(m.id),
+                sender: m.sender === "staff" ? "staff" : "system",
+                senderName: m.sender_name || "Nhân viên tư vấn",
+                text: m.message,
+                time: m.time || getNowTime(),
+              }));
+            return toAppend.length > 0 ? [...prev, ...toAppend] : prev;
+          });
+        }
+      } catch {
+        // Ignore polling errors
+      }
+    };
+
+    void poll();
+    const timer = setInterval(poll, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [handoffStatus, isOpen, sessionKey, syncHandoffState, updateMessages]);
+
+  const handleRequestStaffHandoff = async () => {
+    if (isTyping || handoffStatus !== "bot_active") return;
+    setShowFaqDrawer(false);
+    setIsTyping(true);
+    try {
+      const historyPayload = messagesRef.current
+        .filter((m) => m.sender === "user" || m.sender === "bot")
+        .slice(-10)
+        .map((m) => ({ sender: m.sender, text: m.text }));
+
+      const res = await api.post("AIController.php", {
+        action: "requestHandoff",
+        sessionKey,
+        userId: user?.id || null,
+        history: historyPayload,
+      });
+
+      if (res.data?.success) {
+        if (res.data.lastMessageId) {
+          lastServerMsgIdRef.current = Number(res.data.lastMessageId);
+        }
+        syncHandoffState(res.data.handoffStatus || "waiting_staff");
+        updateMessages((prev) => [
+          ...prev,
+          {
+            serverMsgId: Number(res.data.lastMessageId) || undefined,
+            sender: "system",
+            text:
+              res.data.systemMessage ||
+              "🎧 Đã chuyển hội thoại cho Nhân viên Tư vấn THREEYOGA.",
+            time: getNowTime(),
+          },
+        ]);
+      }
+    } catch {
+      // Ignore
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
+  const handleResumeBot = async () => {
+    if (isTyping) return;
+    setIsTyping(true);
+    try {
+      const res = await api.post("AIController.php", {
+        action: "resumeBot",
+        sessionKey,
+        userId: user?.id || null,
+      });
+      if (res.data?.lastMessageId) {
+        lastServerMsgIdRef.current = Number(res.data.lastMessageId);
+      }
+      syncHandoffState("bot_active");
+      setAssignedStaff(null);
+      updateMessages((prev) => [
+        ...prev,
+        {
+          serverMsgId: Number(res.data?.lastMessageId) || undefined,
+          sender: "system",
+          text:
+            res.data?.systemMessage ||
+            "🤖 Bạn đã quay lại chế độ trò chuyện cùng Trợ lý ảo THREE AI.",
+          time: getNowTime(),
+        },
+      ]);
+    } catch {
+      syncHandoffState("bot_active");
+    } finally {
+      setIsTyping(false);
+    }
+  };
+
   const sendQuestion = useCallback(
     async (questionText) => {
       const trimmed = (questionText || "").trim();
       if (!trimmed) return;
 
-      const historyPayload = messagesRef.current.slice(-10).map((m) => ({
-        sender: m.sender,
-        text: m.text,
-      }));
+      const historyPayload = messagesRef.current
+        .filter((m) => m.sender === "user" || m.sender === "bot")
+        .slice(-10)
+        .map((m) => ({
+          sender: m.sender,
+          text: m.text,
+        }));
 
       const userMsg = {
         sender: "user",
@@ -147,12 +326,37 @@ export default function ThreeAIChatBubble() {
       try {
         const res = await api.post("AIController.php", {
           botType: "sales",
+          sessionKey,
           userId: user?.id || null,
           currentPath: location.pathname,
           history: historyPayload,
           message: trimmed,
         });
         if (res.data?.success) {
+          if (res.data.lastMessageId) {
+            lastServerMsgIdRef.current = Math.max(
+              lastServerMsgIdRef.current,
+              Number(res.data.lastMessageId)
+            );
+          }
+
+          // Trường hợp chuyển hội thoại sang nhân viên hoặc gửi tin nhắn trực tiếp cho nhân viên (QW-60)
+          if (res.data.handoffMode) {
+            syncHandoffState(res.data.handoffStatus || "waiting_staff");
+            if (res.data.systemMessage) {
+              updateMessages((prev) => [
+                ...prev,
+                {
+                  serverMsgId: Number(res.data.lastMessageId) || undefined,
+                  sender: "system",
+                  text: res.data.systemMessage,
+                  time: getNowTime(),
+                },
+              ]);
+            }
+            return;
+          }
+
           if (res.data.engine) {
             setEngineLabel(
               res.data.usingGemini
@@ -199,7 +403,7 @@ export default function ThreeAIChatBubble() {
         setIsTyping(false);
       }
     },
-    [location.pathname, updateMessages, user?.id]
+    [location.pathname, sessionKey, syncHandoffState, updateMessages, user?.id]
   );
 
   useEffect(() => {
@@ -225,6 +429,17 @@ export default function ThreeAIChatBubble() {
   }, [location.pathname]);
 
   const handleResetChat = () => {
+    const freshSession =
+      "ty_" + Date.now() + "_" + Math.random().toString(36).slice(2, 9);
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, freshSession);
+    } catch {
+      // Ignore
+    }
+    setSessionKey(freshSession);
+    syncHandoffState("bot_active");
+    setAssignedStaff(null);
+    lastServerMsgIdRef.current = 0;
     setDynamicSuggestions([]);
     updateMessages(DEFAULT_MESSAGES);
   };
@@ -270,8 +485,21 @@ export default function ThreeAIChatBubble() {
                     THREE AI • TRỢ LÝ ẢO
                   </h4>
                 </div>
-                <p className="text-[11px] text-emerald-300 font-semibold truncate">
-                  ● {engineLabel}
+                <p
+                  className={`text-[11px] font-semibold truncate ${
+                    handoffStatus === "staff_handling"
+                      ? "text-sky-300"
+                      : handoffStatus === "waiting_staff"
+                      ? "text-amber-300"
+                      : "text-emerald-300"
+                  }`}
+                >
+                  ●{" "}
+                  {handoffStatus === "staff_handling"
+                    ? `Nhân viên ${assignedStaff || "Tư vấn"} đang hỗ trợ`
+                    : handoffStatus === "waiting_staff"
+                    ? "Đang kết nối Nhân viên tư vấn..."
+                    : engineLabel}
                 </p>
               </div>
             </div>
@@ -317,25 +545,65 @@ export default function ThreeAIChatBubble() {
             </div>
           </div>
 
-          {/* Context Banner + FAQ Toggle (QW-58) */}
-          <div className="px-4 py-1.5 bg-[#F3EEFF] border-b border-purple-100 flex items-center justify-between gap-2 text-[11px] text-[#5B21B6] shrink-0">
+          {/* Context Banner + FAQ Toggle + Staff Handoff Button (QW-58 & QW-60) */}
+          <div className="px-3.5 py-1.5 bg-[#F3EEFF] border-b border-purple-100 flex items-center justify-between gap-1.5 text-[11px] text-[#5B21B6] shrink-0">
             <span className="font-semibold truncate">
               {user
                 ? `Xin chào, ${user.full_name || user.username}`
-                : "Hỗ trợ tư vấn gói tập, lịch lớp & FAQ"}
+                : "Tư vấn gói tập, lịch lớp & hỗ trợ"}
             </span>
-            <button
-              type="button"
-              onClick={() => setShowFaqDrawer((prev) => !prev)}
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold transition shrink-0 cursor-pointer ${
-                showFaqDrawer
-                  ? "bg-[#7C3AED] text-white"
-                  : "bg-white text-[#6D28D9] border border-purple-200 hover:bg-[#7C3AED] hover:text-white"
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowFaqDrawer((prev) => !prev)}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold transition cursor-pointer ${
+                  showFaqDrawer
+                    ? "bg-[#7C3AED] text-white"
+                    : "bg-white text-[#6D28D9] border border-purple-200 hover:bg-[#7C3AED] hover:text-white"
+                }`}
+              >
+                📚 FAQ {faqs.length > 0 ? `(${faqs.length})` : ""}
+              </button>
+              {handoffStatus === "bot_active" ? (
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={() => void handleRequestStaffHandoff()}
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition cursor-pointer"
+                  title="Chuyển cuộc trò chuyện cho nhân viên tư vấn THREEYOGA"
+                >
+                  🎧 Gặp nhân viên
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isTyping}
+                  onClick={() => void handleResumeBot()}
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer"
+                  title="Chuyển lại chế độ trả lời tự động bởi THREE AI"
+                >
+                  🤖 Quay lại AI
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Active Handoff Status Bar (QW-60) */}
+          {handoffStatus !== "bot_active" && (
+            <div
+              className={`px-3.5 py-2 border-b text-[11px] flex items-center justify-between gap-2 shrink-0 ${
+                handoffStatus === "staff_handling"
+                  ? "bg-sky-50 border-sky-200 text-sky-800"
+                  : "bg-amber-50 border-amber-200 text-amber-800"
               }`}
             >
-              📚 Câu hỏi thường gặp {faqs.length > 0 ? `(${faqs.length})` : ""}
-            </button>
-          </div>
+              <span className="font-bold leading-tight">
+                {handoffStatus === "staff_handling"
+                  ? `👩‍💼 Nhân viên ${assignedStaff || "Tư vấn"} đang trực tiếp hỗ trợ bạn`
+                  : "🎧 Đang chờ nhân viên tiếp nhận • Bot AI tạm dừng tự động trả lời"}
+              </span>
+            </div>
+          )}
 
           {/* Collapsible FAQ Knowledge Drawer (QW-58) */}
           {showFaqDrawer && (
@@ -398,11 +666,34 @@ export default function ThreeAIChatBubble() {
           {/* Messages Body */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#FAF8FF]">
             {messages.map((msg, idx) =>
-              msg.sender === "user" ? (
+              msg.sender === "system" ? (
+                <div key={idx} className="flex justify-center">
+                  <div className="bg-amber-50 border border-amber-200 text-amber-900 text-[11px] sm:text-xs px-3.5 py-2.5 rounded-2xl max-w-[92%] shadow-2xs whitespace-pre-line leading-relaxed font-medium">
+                    {msg.text}
+                  </div>
+                </div>
+              ) : msg.sender === "user" ? (
                 <div key={idx} className="flex justify-end">
                   <div className="bg-[#7C3AED] text-white font-medium text-xs sm:text-sm px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[82%] shadow-xs">
                     <p>{msg.text}</p>
                     <span className="block text-[10px] text-purple-200 text-right mt-1">
+                      {msg.time}
+                    </span>
+                  </div>
+                </div>
+              ) : msg.sender === "staff" ? (
+                <div key={idx} className="flex items-start gap-2.5">
+                  <div className="w-7 h-7 rounded-full bg-sky-600 text-white text-xs font-black flex items-center justify-center shrink-0 mt-1">
+                    NV
+                  </div>
+                  <div className="max-w-[88%] space-y-1">
+                    <div className="bg-sky-50 border border-sky-200 text-gray-800 text-xs sm:text-sm p-3.5 rounded-2xl rounded-tl-sm shadow-xs space-y-1.5 leading-relaxed">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-extrabold">
+                        👩‍💼 {msg.senderName || "Nhân viên tư vấn THREEYOGA"}
+                      </span>
+                      <p className="whitespace-pre-line">{msg.text}</p>
+                    </div>
+                    <span className="block text-[10px] text-gray-400 pl-1">
                       {msg.time}
                     </span>
                   </div>
@@ -644,7 +935,11 @@ export default function ThreeAIChatBubble() {
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Nhập câu hỏi về gói tập, lịch lớp, sản phẩm..."
+              placeholder={
+                handoffStatus !== "bot_active"
+                  ? "Nhắn tin trực tiếp cho nhân viên hỗ trợ..."
+                  : "Nhập câu hỏi về gói tập, lịch lớp, sản phẩm..."
+              }
               className="flex-1 text-xs sm:text-sm px-4 py-2.5 rounded-full bg-gray-50 border border-gray-200 focus:outline-none focus:border-[#7C3AED] text-gray-800"
             />
             <button
