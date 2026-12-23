@@ -23,6 +23,7 @@ const MODULE_ROUTE_MAP = {
   "WarehouseController.php": "07_Warehouse/WarehouseController.php",
   "StatisticsController.php": "08_Statistics/StatisticsController.php",
   "AIController.php": "AI_01_SalesChatbot/AIController.php",
+  "ChatbotAdminController.php": "AI_01_SalesChatbot/ChatbotAdminController.php",
 };
 
 const api = axios.create({

@@ -15,6 +15,7 @@ const navItems = [
     { label: "Đơn hàng", path: "/admin/OrderManagement" },
     { label: "Kho", path: "/admin/WarehouseManagement" },
     { label: "Phòng", path: "/admin/RoomManagement" },
+    { label: "Chatbot", path: "/admin/ChatbotManagement" },
 ];
 
 const Header = () => {
