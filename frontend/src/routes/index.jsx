@@ -84,6 +84,9 @@ import RoomDetail from "../pages/Admin/RoomManagement/dashboard/detail";
 //trang xác nhận thành viên
 import MemberConfirmationManagement from "../pages/Admin/MemberConfirmationManagement";
 
+//trang quản trị chatbot AI (QW-61)
+import ChatbotManagement from "../pages/Admin/ChatbotManagement";
+
 const routes = [
     {
         path: "/",
@@ -279,6 +282,10 @@ const routes = [
             {
                 path: "MemberConfirmationManagement",
                 element: MemberConfirmationManagement,
+            },
+            {
+                path: "ChatbotManagement",
+                element: ChatbotManagement,
             },
 
         ],

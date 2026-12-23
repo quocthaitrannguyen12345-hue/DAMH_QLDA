@@ -104,6 +104,10 @@ class SalesChatbotAI {
             ? "\n\nCƠ SỞ TRI THỨC CÂU HỎI THƯỜNG GẶP (FAQ CHÍNH THỨC):\n" . implode("\n", $faqText)
             : '';
 
+        $adminNoteBlock = !empty($dbContext['customPromptNote'])
+            ? "\n\nCHỈ DẪN BỔ SUNG TỪ QUẢN TRỊ VIÊN (QW-61):\n" . $dbContext['customPromptNote']
+            : '';
+
         return "Bạn là THREE AI — Trợ lý tư vấn trực tuyến chính thức của trung tâm Yoga & Fitness THREEYOGA.\n"
             . "NGUYÊN TẮC TRẢ LỜI BẮT BUỘC:\n"
             . "1. Xưng 'mình', gọi khách hàng là 'bạn'. Giọng văn thân thiện, rõ ràng, chuyên nghiệp, trả lời ngắn gọn (tối đa 5-7 dòng chính).\n"
@@ -117,7 +121,8 @@ class SalesChatbotAI {
             . "DỮ LIỆU GÓI HỘI VIÊN ĐANG MỞ ĐĂNG KÝ:\n" . implode("\n", $pkgText) . "\n\n"
             . "DỮ LIỆU LỊCH LỚP HỌC HIỆN TẠI:\n" . implode("\n", $scheduleText) . "\n\n"
             . "DỮ LIỆU SẢN PHẨM CỬA HÀNG:\n" . implode("\n", $prodText)
-            . $faqBlock;
+            . $faqBlock
+            . $adminNoteBlock;
     }
 
     /**
@@ -993,6 +998,21 @@ class SalesChatbotAI {
             }
         }
 
+        $customPromptNote = '';
+        if ($this->conn) {
+            try {
+                $setCheck = $this->conn->query("SHOW TABLES LIKE 'chatbot_settings'");
+                if ($setCheck && $setCheck->rowCount() > 0) {
+                    $nStmt = $this->conn->query("SELECT setting_value FROM chatbot_settings WHERE setting_key = 'custom_prompt_note' LIMIT 1");
+                    if ($nStmt) {
+                        $customPromptNote = trim((string)$nStmt->fetchColumn());
+                    }
+                }
+            } catch (Exception $e) {
+                // Ignore
+            }
+        }
+
         $liveClasses = $this->buildLiveClassesCatalog($schedules);
 
         return [
@@ -1001,6 +1021,7 @@ class SalesChatbotAI {
             'schedules' => $schedules,
             'liveClasses' => $liveClasses,
             'faqs' => $this->faqModel ? $this->faqModel->getActiveFaqs() : [],
+            'customPromptNote' => $customPromptNote,
             'memberSummary' => $memberSummary,
             'activePackageName' => $activePackageName,
             'activeEndDate' => $activeEndDate,
