@@ -10,6 +10,7 @@ const DEFAULT_MESSAGES = [
     sender: "bot",
     text: "Chào bạn! Mình là Trợ lý AI Tư vấn của THREEYOGA 🧘‍♀️\nBạn đang quan tâm đến Gói hội viên (590k / 990k / 1.490k), Lịch lớp Yoga & chỗ trống, hay dụng cụ tập luyện?",
     followUp: "Chọn nhanh một gợi ý bên dưới hoặc đặt câu hỏi bất kỳ cho mình nhé!",
+    packages: [],
     products: [],
     suggestedAction: { label: "Xem Gói hội viên →", path: "/service" },
     time: "Hôm nay",
@@ -18,15 +19,15 @@ const DEFAULT_MESSAGES = [
 
 const PAGE_QUICK_PROMPTS = {
   "/service": [
+    "Tư vấn gói tập 3 buổi/tuần cho dân văn phòng",
+    "Ngân sách dưới 1 triệu nên chọn gói nào?",
     "So sánh 3 gói hội viên",
-    "Tư vấn gói cho người mới bắt đầu",
-    "Chính sách gia hạn cộng dồn ngày",
-    "Thanh toán MoMo hay tại quầy?",
+    "Tư vấn gói giảm cân & săn chắc vóc dáng",
   ],
   "/class": [
     "Xem lịch các lớp Yoga",
     "Người mới nên học Hatha hay Vinyasa?",
-    "Quy định đặt lớp & điểm danh QR",
+    "Tư vấn gói tập phù hợp lịch lớp",
     "So sánh 3 gói hội viên",
   ],
   "/product": [
@@ -36,11 +37,11 @@ const PAGE_QUICK_PROMPTS = {
     "Thiết bị & Tạ tập tại nhà",
   ],
   default: [
+    "Tư vấn gói tập phù hợp nhu cầu",
+    "Ngân sách dưới 1 triệu nên chọn gói nào?",
     "So sánh 3 gói hội viên",
     "Xem lịch các lớp Yoga",
-    "Combo cho người mới bắt đầu",
     "Mua Thảm tập & Phụ kiện Yoga",
-    "Giờ mở cửa & địa chỉ phòng tập",
   ],
 };
 
@@ -154,6 +155,7 @@ export default function ThreeAIChatBubble() {
               sender: "bot",
               text: res.data.reply,
               followUp: res.data.followUp,
+              packages: res.data.packages || [],
               products: res.data.products || [],
               suggestedAction: res.data.suggestedAction,
               time: getNowTime(),
@@ -337,6 +339,58 @@ export default function ThreeAIChatBubble() {
                         <p className="text-[#7C3AED] font-bold text-xs">
                           {msg.followUp}
                         </p>
+                      )}
+
+                      {/* Render Package Consultation Cards inside Chatbox (QW-57) */}
+                      {Array.isArray(msg.packages) && msg.packages.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {msg.packages.map((pkg) => (
+                            <div
+                              key={pkg.id}
+                              onClick={() => navigate(pkg.path || "/service")}
+                              className={`p-3 rounded-2xl border transition cursor-pointer group ${
+                                pkg.recommended
+                                  ? "bg-gradient-to-r from-[#F5F3FF] to-[#EDE9FE] border-[#7C3AED] ring-1 ring-[#7C3AED]/40 shadow-sm"
+                                  : "bg-[#FAF8FF] hover:bg-[#F3EEFF] border-purple-100"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-xs font-black text-gray-900 truncate group-hover:text-[#6D28D9]">
+                                    {pkg.name}
+                                  </span>
+                                  {pkg.recommended ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-[#7C3AED] text-[#FCD34D] text-[10px] font-extrabold shrink-0">
+                                      ★ Đề xuất
+                                    </span>
+                                  ) : (
+                                    pkg.badge && (
+                                      <span className="px-2 py-0.5 rounded-full bg-purple-100 text-[#6D28D9] text-[9px] font-bold shrink-0">
+                                        {pkg.badge}
+                                      </span>
+                                    )
+                                  )}
+                                </div>
+                                <span className="text-xs font-black text-[#D97706] shrink-0">
+                                  {pkg.price}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className="font-semibold text-[#5B21B6]">
+                                  {pkg.sessionsLabel} ({pkg.pricePerSession})
+                                </span>
+                                <span className="px-2.5 py-1 rounded-lg bg-[#7C3AED] group-hover:bg-[#5B21B6] text-white text-[10px] font-bold shrink-0">
+                                  Đăng ký →
+                                </span>
+                              </div>
+                              {pkg.suitability && (
+                                <p className="text-[11px] text-gray-500 mt-1">
+                                  {pkg.suitability}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       )}
 
                       {/* Render Product Cards directly inside Chatbox */}

@@ -35,6 +35,7 @@ class SalesChatbotAI {
 
             if ($llmReply !== null) {
                 $cards = $this->resolveProductCardsForContext($q, $matchedProducts, $dbContext['products'], $llmReply['actionPath']);
+                $pkgCards = $this->resolvePackageCardsForContext($q, $dbContext['packages'], $llmReply['actionPath']);
                 return [
                     'success' => true,
                     'botType' => 'sales',
@@ -42,6 +43,7 @@ class SalesChatbotAI {
                     'engine' => 'Google Gemini (' . $llmReply['model'] . ')',
                     'reply' => $llmReply['reply'],
                     'followUp' => $llmReply['followUp'],
+                    'packages' => $pkgCards,
                     'products' => $cards,
                     'suggestedAction' => $this->mapActionButton($llmReply['actionPath']),
                     'suggestions' => $llmReply['suggestions'],
@@ -239,6 +241,9 @@ class SalesChatbotAI {
     }
 
     private function resolveProductCardsForContext(string $q, array $matchedProducts, array $allProducts, string $actionPath): array {
+        if ($this->isPackageConsultationQuery($q) && strpos($q, 'combo') === false) {
+            return [];
+        }
         if (!empty($matchedProducts)) {
             return $matchedProducts;
         }
@@ -248,7 +253,263 @@ class SalesChatbotAI {
         return [];
     }
 
+    /**
+     * Trả về danh sách thẻ gói tập được đánh dấu đề xuất phù hợp nhu cầu (QW-57)
+     */
+    private function resolvePackageCardsForContext(string $q, array $packages, string $actionPath): array {
+        if (empty($packages)) {
+            return [];
+        }
+        if ($actionPath === '/service' || $this->isPackageConsultationQuery($q)) {
+            $analysis = $this->analyzePackageNeed($q, $packages);
+            return $this->formatPackageCards($packages, $analysis['recommendedId'], $analysis['maxBudget']);
+        }
+        return [];
+    }
+
+    private function isPackageConsultationQuery(string $q): bool {
+        $triggers = [
+            'gói', 'hội viên', 'so sánh', 'khởi đầu', 'cân bằng', 'bứt phá',
+            'buổi/tuần', 'buổi 1 tuần', 'buổi một tuần', 'ngân sách', 'triệu',
+            'dưới 1', 'dưới 600', 'dưới 700', 'tiết kiệm', 'rẻ nhất', 'gia hạn',
+            'văn phòng', 'đau lưng', 'vai gáy', 'giảm stress', 'giảm cân',
+            'giảm mỡ', 'giữ dáng', 'săn chắc', 'mới tập', 'người mới', 'bắt đầu',
+        ];
+        foreach ($triggers as $kw) {
+            if (strpos($q, $kw) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Phân tích nhu cầu (mục tiêu, tần suất, ngân sách) để chọn gói đề xuất tối ưu (QW-57)
+     */
+    private function analyzePackageNeed(string $q, array $packages): array {
+        $sorted = $packages;
+        usort($sorted, function ($a, $b) {
+            return ((float)$a['price']) <=> ((float)$b['price']);
+        });
+
+        $starter = $sorted[0] ?? null;
+        $balanced = $sorted[min(1, count($sorted) - 1)] ?? $starter;
+        $pro = $sorted[count($sorted) - 1] ?? $balanced;
+
+        $recommended = $balanced;
+        $reason = '';
+        $maxBudget = 0.0;
+        $intentType = 'compare';
+
+        // 1. Phân tích theo ngân sách (vd: dưới 600k, dưới 1 triệu, 500k - 1tr...)
+        if (preg_match('/dưới\s*(\d+(?:[.,]\d+)?)\s*(triệu|tr|k|nghìn|ngàn)/u', $q, $m)) {
+            $num = (float)str_replace(',', '.', $m[1]);
+            $unit = $m[2];
+            $maxBudget = ($unit === 'triệu' || $unit === 'tr') ? $num * 1000000 : $num * 1000;
+            $affordable = array_values(array_filter($sorted, function ($p) use ($maxBudget) {
+                return (float)$p['price'] <= $maxBudget;
+            }));
+            if (!empty($affordable)) {
+                $recommended = $affordable[count($affordable) - 1];
+                $budgetFmt = number_format($maxBudget, 0, ',', '.') . 'đ';
+                $intentType = 'budget';
+                $reason = "Với ngân sách dưới {$budgetFmt}, **Gói {$recommended['name']}** là lựa chọn tối ưu nhất giúp bạn tối đa số buổi tập trong 30 ngày mà vẫn nằm gọn trong chi phí dự kiến.";
+            } else {
+                $recommended = $starter;
+                $budgetFmt = number_format($maxBudget, 0, ',', '.') . 'đ';
+                $starterPrice = number_format((float)$starter['price'], 0, ',', '.') . 'đ';
+                $intentType = 'budget';
+                $reason = "Hiện mức ngân sách {$budgetFmt} thấp hơn gói cơ bản một chút; gói tiết kiệm nhất tại THREEYOGA là **Gói {$starter['name']} ({$starterPrice})** — tính ra chỉ khoảng 49.000đ/buổi tập cùng HLV.";
+            }
+        } elseif (strpos($q, 'tiết kiệm') !== false || strpos($q, 'rẻ nhất') !== false || strpos($q, 'sinh viên') !== false || strpos($q, 'khởi đầu') !== false) {
+            $recommended = $starter;
+            $intentType = 'starter';
+            $reason = "**Gói {$recommended['name']}** có chi phí tiết kiệm nhất, rất phù hợp cho học sinh/sinh viên hoặc người muốn trải nghiệm nhịp tập 2–3 buổi/tuần.";
+        }
+        // 2. Phân tích theo tần suất cao / giảm cân chuyên sâu
+        elseif (
+            preg_match('/(5|6|7)\s*buổi/u', $q) ||
+            strpos($q, 'mỗi ngày') !== false ||
+            strpos($q, 'hàng ngày') !== false ||
+            strpos($q, 'giảm cân') !== false ||
+            strpos($q, 'giảm mỡ') !== false ||
+            strpos($q, 'săn chắc') !== false ||
+            strpos($q, 'bứt phá') !== false
+        ) {
+            $recommended = $pro;
+            $intentType = 'intensive';
+            $reason = "Với mục tiêu giảm mỡ, săn chắc vóc dáng hoặc cường độ tập dày (5–7 buổi/tuần), **Gói {$recommended['name']}** cho phép bạn tập tối đa 30 buổi/tháng (kết hợp Vinyasa Yoga đốt calo & Yoga bay) với chi phí trên mỗi buổi cực tốt.";
+        }
+        // 3. Phân tích cho dân văn phòng / trị liệu đau mỏi / 3-4 buổi/tuần
+        elseif (
+            preg_match('/(3|4)\s*buổi/u', $q) ||
+            strpos($q, 'văn phòng') !== false ||
+            strpos($q, 'đau lưng') !== false ||
+            strpos($q, 'vai gáy') !== false ||
+            strpos($q, 'giảm stress') !== false ||
+            strpos($q, 'thư giãn') !== false ||
+            strpos($q, 'cân bằng') !== false
+        ) {
+            $recommended = $balanced;
+            $intentType = 'office_balanced';
+            $reason = "Dành cho dân văn phòng hoặc lịch tập đều 3–4 buổi/tuần: **Gói {$recommended['name']}** (20 buổi / 30 ngày) là gói được chọn nhiều nhất, vừa đủ để duy trì kết hợp lớp Hatha mở khớp & Yin Yoga thư giãn cổ vai gáy sau giờ làm.";
+        }
+        // 4. Phân tích cho người mới bắt đầu / 1-2 buổi/tuần
+        elseif (
+            preg_match('/(1|2)\s*buổi/u', $q) ||
+            strpos($q, 'mới tập') !== false ||
+            strpos($q, 'người mới') !== false ||
+            strpos($q, 'bắt đầu') !== false
+        ) {
+            $recommended = $starter;
+            $intentType = 'beginner';
+            $reason = "Với người mới làm quen Yoga (tập 2–3 buổi/tuần để cơ thể thích nghi dần), **Gói {$recommended['name']}** là bước khởi đầu vừa vặn nhất để học nền tảng Hatha Yoga cùng HLV Linh Nguyễn.";
+        }
+
+        return [
+            'recommended' => $recommended,
+            'recommendedId' => (int)($recommended['id'] ?? 0),
+            'reason' => $reason,
+            'maxBudget' => $maxBudget,
+            'intentType' => $intentType,
+        ];
+    }
+
+    private function formatPackageCards(array $packages, int $recommendedId = 0, float $maxBudget = 0.0): array {
+        $cards = [];
+        $total = count($packages);
+        foreach (array_values($packages) as $idx => $p) {
+            $id = (int)$p['id'];
+            $price = (float)$p['price'];
+            if ($maxBudget > 0 && $price > $maxBudget && $id !== $recommendedId) {
+                continue;
+            }
+            $days = max(1, (int)($p['duration_days'] ?? 30));
+            $sessions = (int)($p['sessions'] ?? 12);
+            $isUnlimited = $sessions >= 999;
+            $sessionsLabel = $isUnlimited
+                ? "Không giới hạn buổi • {$days} ngày"
+                : "{$sessions} buổi • {$days} ngày";
+            $perSession = (!$isUnlimited && $sessions > 0)
+                ? '~' . number_format(round($price / $sessions, -2), 0, ',', '.') . 'đ/buổi'
+                : 'Tập mọi khung giờ';
+
+            if ($idx === 0) {
+                $suitability = 'Phù hợp người mới • 2–3 buổi/tuần';
+                $badge = 'TIẾT KIỆM';
+            } elseif ($idx === $total - 1 && $total >= 3) {
+                $suitability = 'Giảm cân & chuyên sâu • 5–7 buổi/tuần';
+                $badge = 'CHUYÊN SÂU';
+            } else {
+                $suitability = 'Dân văn phòng & giữ dáng • 3–4 buổi/tuần';
+                $badge = 'PHỔ BIẾN NHẤT';
+            }
+
+            $cards[] = [
+                'id' => $id,
+                'name' => 'Gói ' . $p['name'],
+                'rawName' => $p['name'],
+                'price' => number_format($price, 0, ',', '.') . 'đ',
+                'rawPrice' => $price,
+                'durationDays' => $days,
+                'sessions' => $sessions,
+                'sessionsLabel' => $sessionsLabel,
+                'pricePerSession' => $perSession,
+                'suitability' => $suitability,
+                'badge' => $badge,
+                'recommended' => ($id === $recommendedId),
+                'path' => '/service',
+            ];
+        }
+        return $cards;
+    }
+
+    private function buildPackageConsultationReply(string $q, array $dbContext): array {
+        $packages = $dbContext['packages'];
+        $analysis = $this->analyzePackageNeed($q, $packages);
+        $rec = $analysis['recommended'];
+        $cards = $this->formatPackageCards($packages, $analysis['recommendedId'], $analysis['maxBudget']);
+
+        $pkgLines = [];
+        foreach ($packages as $p) {
+            $priceFmt = number_format((float)$p['price'], 0, ',', '.') . 'đ';
+            $sess = (int)($p['sessions'] ?? 12);
+            $sessText = $sess >= 999 ? 'Không giới hạn buổi' : "{$sess} buổi";
+            $star = ((int)$p['id'] === $analysis['recommendedId']) ? ' ⭐ (Đề xuất)' : '';
+            $pkgLines[] = "• Gói {$p['name']}{$star}: {$priceFmt} / {$p['duration_days']} ngày ({$sessText})";
+        }
+
+        $memberNote = '';
+        if (!empty($dbContext['activePackageName'])) {
+            $remText = $dbContext['remainingSessions'] !== null
+                ? ", còn {$dbContext['remainingSessions']} buổi"
+                : '';
+            $memberNote = "\n📌 Lưu ý tài khoản của bạn: Bạn đang có gói {$dbContext['activePackageName']} (hạn đến {$dbContext['activeEndDate']}{$remText}). Nếu đăng ký gia hạn ngay bây giờ, hệ thống sẽ tự động cộng dồn thêm ngày và số buổi vào gói hiện tại!";
+        } elseif (strpos($q, 'gia hạn') !== false) {
+            $memberNote = "\n📌 Chính sách gia hạn THREEYOGA: Khi gói cũ vẫn còn hạn, hệ thống tự động cộng dồn ngày hết hạn mới = ngày hết hạn cũ + số ngày gói mới (không mất ngày hay buổi còn lại).";
+        }
+
+        if ($analysis['reason'] !== '') {
+            $cleanReason = str_replace('**', '', $analysis['reason']);
+            $reply = "🎯 Tư vấn gói tập theo nhu cầu của bạn:\n{$cleanReason}\n\nBảng đối chiếu các gói đang mở đăng ký:\n" . implode("\n", $pkgLines) . $memberNote;
+        } else {
+            $reply = "Bảng so sánh chi tiết các Gói Hội Viên đang mở đăng ký tại THREEYOGA:\n" . implode("\n", $pkgLines)
+                . "\n• Quyền lợi chung: Đặt lớp trực tuyến nhận mã QR điểm danh, email xác nhận tự động & hỗ trợ thanh toán MoMo hoặc tại quầy." . $memberNote;
+        }
+
+        $followUp = $rec
+            ? "Bạn có thể bấm trực tiếp vào thẻ Gói {$rec['name']} bên dưới để chuyển đến trang đăng ký ngay nhé!"
+            : "Bạn đang dự định tập khoảng mấy buổi/tuần để mình chọn gói sát nhất?";
+
+        return [
+            'success' => true,
+            'botType' => 'sales',
+            'reply' => $reply,
+            'followUp' => $followUp,
+            'packages' => $cards,
+            'products' => [],
+            'suggestedAction' => ['label' => 'Đăng ký Gói hội viên →', 'path' => '/service'],
+            'suggestions' => [
+                'Tư vấn gói tập 3 buổi/tuần cho dân văn phòng',
+                'Ngân sách dưới 1 triệu nên chọn gói nào?',
+                'Tư vấn gói giảm cân & săn chắc vóc dáng',
+            ],
+        ];
+    }
+
     private function generateRuleBasedReply(string $q, array $dbContext, array $matchedProducts): array {
+        // 0. ƯU TIÊN 1 (QW-57): Tư vấn combo người mới hoặc tư vấn chuyên sâu Gói tập theo nhu cầu / tần suất / ngân sách
+        if (strpos($q, 'combo') !== false) {
+            $starterProducts = $this->findMatchingProducts('yoga mat resistance foam', $dbContext['products']);
+            $pkgCards = $this->formatPackageCards($dbContext['packages'], (int)($dbContext['packages'][0]['id'] ?? 0));
+            return [
+                'success' => true,
+                'botType' => 'sales',
+                'reply' => "Chào mừng bạn mới! Mình gợi ý Combo khởi đầu trọn gói tại THREEYOGA:\n1. Gói tập đề xuất: Gói Khởi đầu (590.000đ • 12 buổi / 30 ngày) giúp cơ thể làm quen nhịp tập 3 buổi/tuần.\n2. Lớp học phù hợp: Hatha Yoga cơ bản (06:00 – 07:00, Thứ 2-4-6 cùng HLV Linh Nguyễn).\n3. Phụ kiện nên chuẩn bị: Thảm Yoga cá nhân chống trượt & Dây kháng lực hỗ trợ mở khớp.",
+                'followUp' => "Bạn có thể chọn Gói tập hoặc xem phụ kiện dành cho người mới ngay bên dưới:",
+                'packages' => array_slice($pkgCards, 0, 2),
+                'products' => array_slice($starterProducts, 0, 2),
+                'suggestedAction' => ['label' => 'Đăng ký Gói cho người mới →', 'path' => '/service'],
+                'suggestions' => ['So sánh 3 gói hội viên', 'Ngân sách dưới 1 triệu nên chọn gói nào?', 'Xem lịch các lớp Yoga'],
+            ];
+        }
+
+        $hasExplicitProductKeyword = (
+            strpos($q, 'thảm') !== false ||
+            strpos($q, 'phụ kiện') !== false ||
+            strpos($q, 'whey') !== false ||
+            strpos($q, 'bcaa') !== false ||
+            strpos($q, 'creatine') !== false ||
+            strpos($q, 'sản phẩm') !== false ||
+            strpos($q, 'cửa hàng') !== false ||
+            strpos($q, 'giỏ hàng') !== false ||
+            (bool)preg_match('/(^|\s)(tạ|tạ tay|tạ đơn|tạ ấm|máy chạy|xà đơn)(\s|$)/u', $q)
+        );
+
+        if (!$hasExplicitProductKeyword && $this->isPackageConsultationQuery($q) && !empty($dbContext['packages'])) {
+            return $this->buildPackageConsultationReply($q, $dbContext);
+        }
+
         // 1. Hỏi mua thảm tập / phụ kiện Yoga (category_id = 2)
         if (
             strpos($q, 'thảm') !== false ||
@@ -268,9 +529,10 @@ class SalesChatbotAI {
                 'botType' => 'sales',
                 'reply' => "Dưới đây là các phụ kiện & dụng cụ tập Yoga/Gym đang bán chạy nhất tại cửa hàng THREEYOGA (lấy trực tiếp từ kho sản phẩm):",
                 'followUp' => "Bạn có thể bấm trực tiếp vào thẻ sản phẩm bên dưới để xem chi tiết và đặt mua ngay!",
+                'packages' => [],
                 'products' => $cards,
                 'suggestedAction' => ['label' => 'Xem toàn bộ cửa hàng →', 'path' => '/product'],
-                'suggestions' => ['So sánh các gói hội viên', 'Thực phẩm bổ sung Whey / BCAA', 'Xem lịch lớp Yoga'],
+                'suggestions' => ['So sánh 3 gói hội viên', 'Thực phẩm bổ sung Whey / BCAA', 'Xem lịch lớp Yoga'],
             ];
         }
 
@@ -294,15 +556,16 @@ class SalesChatbotAI {
                 'botType' => 'sales',
                 'reply' => "Để phục hồi cơ bắp, tăng năng lượng trước và sau buổi tập, cửa hàng THREEYOGA hiện có sẵn các dòng thực phẩm bổ sung chính hãng sau:",
                 'followUp' => "Bạn đang muốn tăng cơ săn chắc (Whey/BCAA) hay tăng năng lượng trước buổi tập (Pre-Workout)?",
+                'packages' => [],
                 'products' => $cards,
                 'suggestedAction' => ['label' => 'Mua thực phẩm bổ sung →', 'path' => '/product'],
-                'suggestions' => ['Mua Thảm tập & Phụ kiện Yoga', 'So sánh các gói hội viên', 'Combo cho người mới bắt đầu'],
+                'suggestions' => ['Mua Thảm tập & Phụ kiện Yoga', 'Tư vấn gói tập phù hợp nhu cầu', 'Combo cho người mới bắt đầu'],
             ];
         }
 
-        // 3. Hỏi mua thiết bị tập tại nhà (category_id = 1)
+        // 3. Hỏi mua thiết bị tập tại nhà (category_id = 1) — dùng ranh giới từ cho 'tạ' để không khớp nhầm chữ 'tại'
         if (
-            strpos($q, 'tạ') !== false ||
+            (bool)preg_match('/(^|\s)(tạ|tạ tay|tạ đơn|tạ ấm|bộ tạ)(\s|$)/u', $q) ||
             strpos($q, 'thiết bị') !== false ||
             strpos($q, 'máy chạy') !== false ||
             strpos($q, 'xe đạp') !== false ||
@@ -319,9 +582,10 @@ class SalesChatbotAI {
                 'botType' => 'sales',
                 'reply' => "Nếu bạn muốn trang bị thêm dụng cụ tập thể lực tại nhà kết hợp với các buổi Yoga tại phòng tập, dưới đây là các thiết bị đang có sẵn trong kho:",
                 'followUp' => "Bấm vào sản phẩm bất kỳ để thêm vào giỏ hàng và thanh toán qua MoMo nhé!",
+                'packages' => [],
                 'products' => $cards,
                 'suggestedAction' => ['label' => 'Xem tất cả thiết bị →', 'path' => '/product'],
-                'suggestions' => ['Mua Thảm tập & Phụ kiện Yoga', 'So sánh các gói hội viên', 'Xem lịch lớp Yoga'],
+                'suggestions' => ['Mua Thảm tập & Phụ kiện Yoga', 'Tư vấn gói tập phù hợp nhu cầu', 'Xem lịch lớp Yoga'],
             ];
         }
 
@@ -343,62 +607,14 @@ class SalesChatbotAI {
                 'botType' => 'sales',
                 'reply' => "Cửa hàng THREEYOGA cung cấp 3 nhóm sản phẩm chính:\n• Phụ kiện Yoga & Gym (Thảm Yoga Mat 120k, Dây kháng lực 180k, Con lăn giãn cơ 130k...)\n• Thiết bị tập luyện (Tạ tay, Tạ ấm Kettlebell, Xà đơn, Máy chạy bộ...)\n• Thực phẩm bổ sung (Whey Protein, BCAA, Creatine, Pre-Workout...)",
                 'followUp' => "Mình gửi bạn một số sản phẩm nổi bật bên dưới, bạn muốn tìm nhóm sản phẩm nào?",
+                'packages' => [],
                 'products' => $cards,
                 'suggestedAction' => ['label' => 'Mở trang Sản phẩm →', 'path' => '/product'],
                 'suggestions' => ['Mua Thảm tập & Phụ kiện Yoga', 'Thực phẩm bổ sung Whey / BCAA', 'Thiết bị & Tạ tập tại nhà'],
             ];
         }
 
-        // 5. Tư vấn / So sánh gói hội viên từ bảng service_packages
-        if (
-            strpos($q, 'gói') !== false ||
-            strpos($q, 'so sánh') !== false ||
-            strpos($q, 'giá') !== false ||
-            strpos($q, 'khởi đầu') !== false ||
-            strpos($q, 'cân bằng') !== false ||
-            strpos($q, 'bứt phá') !== false
-        ) {
-            $pkgLines = [];
-            foreach ($dbContext['packages'] as $p) {
-                $priceFmt = number_format((float)$p['price'], 0, ',', '.') . 'đ';
-                $sessText = isset($p['sessions']) && (int)$p['sessions'] >= 999
-                    ? 'Không giới hạn số buổi'
-                    : ((int)($p['sessions'] ?? 12)) . ' buổi tập';
-                $pkgLines[] = "• Gói {$p['name']} ({$priceFmt} / {$p['duration_days']} ngày): {$sessText}, đặt lớp trực tuyến & hỗ trợ AI 24/7.";
-            }
-
-            return [
-                'success' => true,
-                'botType' => 'sales',
-                'reply' => "Bảng giá các Gói Hội Viên đang mở đăng ký tại THREEYOGA:\n" . implode("\n", $pkgLines),
-                'followUp' => "Nếu bạn tập đều 3–4 buổi/tuần thì Gói Cân bằng là lựa chọn tối ưu nhất. Bạn muốn đăng ký gói nào?",
-                'products' => [],
-                'suggestedAction' => ['label' => 'Đăng ký Gói hội viên →', 'path' => '/service'],
-                'suggestions' => ['Combo cho người mới bắt đầu', 'Xem lịch các lớp Yoga', 'Mua Thảm tập & Phụ kiện Yoga'],
-            ];
-        }
-
-        // 6. Tư vấn người mới bắt đầu
-        if (
-            strpos($q, 'mới tập') !== false ||
-            strpos($q, 'người mới') !== false ||
-            strpos($q, 'bắt đầu') !== false ||
-            strpos($q, 'chọn lớp') !== false ||
-            strpos($q, 'combo') !== false
-        ) {
-            $starterProducts = $this->findMatchingProducts('yoga mat resistance foam', $dbContext['products']);
-            return [
-                'success' => true,
-                'botType' => 'sales',
-                'reply' => "Chào mừng bạn mới! Mình gợi ý lộ trình khởi đầu lý tưởng tại THREEYOGA:\n1. Lớp học: Hatha Yoga (06:00 – 07:00, Thứ 2-4-6 cùng HLV Linh Nguyễn) giúp làm quen tư thế cơ bản.\n2. Gói tập: Gói Khởi đầu (590.000đ • 8 buổi/30 ngày) hoặc Gói Cân bằng (990.000đ • 16 buổi/30 ngày).\n3. Phụ kiện nên có: Thảm Yoga cá nhân chống trượt & Dây kháng lực hỗ trợ mở khớp.",
-                'followUp' => "Bạn có thể xem nhanh phụ kiện cho người mới hoặc đăng ký gói tập ngay bên dưới:",
-                'products' => array_slice($starterProducts, 0, 2),
-                'suggestedAction' => ['label' => 'Xem Gói tập cho người mới →', 'path' => '/service'],
-                'suggestions' => ['So sánh các gói hội viên', 'Xem lịch các lớp Yoga', 'Mua Thảm tập & Phụ kiện Yoga'],
-            ];
-        }
-
-        // 7. Tư vấn lịch các lớp Yoga
+        // 5. Tư vấn lịch các lớp Yoga
         if (
             strpos($q, 'lịch') !== false ||
             strpos($q, 'lớp') !== false ||
@@ -427,22 +643,24 @@ class SalesChatbotAI {
                 'botType' => 'sales',
                 'reply' => "Lịch các lớp Yoga đang mở đăng ký tại THREEYOGA:\n" . implode("\n", $lines),
                 'followUp' => "Khi bấm 'Đăng ký lớp', bạn sẽ nhận ngay mã QR check-in và email xác nhận lịch học!",
+                'packages' => [],
                 'products' => [],
                 'suggestedAction' => ['label' => 'Đặt lịch lớp & Lấy QR →', 'path' => '/class'],
-                'suggestions' => ['So sánh các gói hội viên', 'Combo cho người mới bắt đầu', 'Mua Thảm tập & Phụ kiện Yoga'],
+                'suggestions' => ['Tư vấn gói tập phù hợp nhu cầu', 'Combo cho người mới bắt đầu', 'Mua Thảm tập & Phụ kiện Yoga'],
             ];
         }
 
-        // 8. Mặc định: Giới thiệu Gói tập & Sản phẩm nổi bật
-        $featuredCards = array_slice($this->formatProductCards($dbContext['products']), 7, 3);
+        // 6. Mặc định: Giới thiệu dịch vụ tư vấn Gói tập & Cửa hàng
+        $pkgCards = $this->formatPackageCards($dbContext['packages'], (int)($dbContext['packages'][1]['id'] ?? ($dbContext['packages'][0]['id'] ?? 0)));
         return [
             'success' => true,
             'botType' => 'sales',
-            'reply' => "Chào bạn! Mình là THREE AI – Trợ lý tư vấn Gói tập, Lịch lớp & Cửa hàng THREEYOGA.\nMình có thể hỗ trợ bạn:\n• Tư vấn & so sánh Gói hội viên phù hợp tần suất tập\n• Tra cứu lịch lớp Yoga & hướng dẫn đặt lớp nhận mã QR\n• Tìm mua Thảm tập, Dụng cụ Gym/Yoga & Thực phẩm bổ sung chính hãng",
-            'followUp' => "Bạn đang quan tâm đến Gói tập, Lịch lớp học hay Dụng cụ tập luyện?",
-            'products' => $featuredCards,
+            'reply' => "Chào bạn! Mình là THREE AI – Trợ lý tư vấn Gói tập, Lịch lớp & Cửa hàng THREEYOGA.\nMình có thể hỗ trợ bạn:\n• Tư vấn & đề xuất Gói hội viên theo mục tiêu, tần suất tập và ngân sách\n• Tra cứu lịch lớp Yoga & hướng dẫn đặt lớp nhận mã QR\n• Tìm mua Thảm tập, Dụng cụ Gym/Yoga & Thực phẩm bổ sung chính hãng",
+            'followUp' => "Bạn có thể chia sẻ số buổi tập/tuần hoặc ngân sách dự kiến, hoặc xem nhanh các gói bên dưới:",
+            'packages' => $pkgCards,
+            'products' => [],
             'suggestedAction' => ['label' => 'Khám phá Gói hội viên →', 'path' => '/service'],
-            'suggestions' => ['So sánh 3 gói hội viên', 'Xem lịch 4 lớp Yoga', 'Mua Thảm tập & Phụ kiện Yoga'],
+            'suggestions' => ['Tư vấn gói tập 3 buổi/tuần cho dân văn phòng', 'Ngân sách dưới 1 triệu nên chọn gói nào?', 'Xem lịch các lớp Yoga'],
         ];
     }
 
@@ -451,6 +669,9 @@ class SalesChatbotAI {
         $products = [];
         $schedules = [];
         $memberSummary = '';
+        $activePackageName = '';
+        $activeEndDate = '';
+        $remainingSessions = null;
 
         if ($this->conn) {
             try {
@@ -488,8 +709,12 @@ class SalesChatbotAI {
                 }
 
                 if ($userId > 0) {
+                    $usColsStmt = $this->conn->query("SHOW COLUMNS FROM user_services");
+                    $usCols = $usColsStmt ? $usColsStmt->fetchAll(PDO::FETCH_COLUMN, 0) : [];
+                    $remColSql = in_array('remaining_sessions', $usCols, true) ? ", us.remaining_sessions" : "";
+
                     $uStmt = $this->conn->prepare(
-                        "SELECT a.username, a.full_name, sp.name AS package_name, us.end_date, us.status
+                        "SELECT a.username, a.full_name, sp.name AS package_name, us.end_date, us.status{$remColSql}
                          FROM accounts a
                          LEFT JOIN user_services us ON us.user_id = a.id AND us.status = 'active'
                          LEFT JOIN service_packages sp ON sp.id = us.package_id
@@ -501,9 +726,17 @@ class SalesChatbotAI {
                     $uRow = $uStmt->fetch(PDO::FETCH_ASSOC);
                     if ($uRow) {
                         $displayName = !empty($uRow['full_name']) ? $uRow['full_name'] : $uRow['username'];
-                        $pkgStatus = !empty($uRow['package_name'])
-                            ? "Đang sử dụng gói {$uRow['package_name']} (hạn đến {$uRow['end_date']})"
-                            : "Chưa có gói hội viên đang hoạt động";
+                        if (!empty($uRow['package_name'])) {
+                            $activePackageName = (string)$uRow['package_name'];
+                            $activeEndDate = (string)$uRow['end_date'];
+                            if (array_key_exists('remaining_sessions', $uRow) && $uRow['remaining_sessions'] !== null) {
+                                $remainingSessions = (int)$uRow['remaining_sessions'];
+                            }
+                            $remNote = $remainingSessions !== null ? ", còn {$remainingSessions} buổi" : "";
+                            $pkgStatus = "Đang sử dụng gói {$activePackageName} (hạn đến {$activeEndDate}{$remNote})";
+                        } else {
+                            $pkgStatus = "Chưa có gói hội viên đang hoạt động";
+                        }
                         $memberSummary = "- Tên hội viên: {$displayName} | Trạng thái gói: {$pkgStatus}";
                     }
                 }
@@ -517,6 +750,9 @@ class SalesChatbotAI {
             'products' => $products,
             'schedules' => $schedules,
             'memberSummary' => $memberSummary,
+            'activePackageName' => $activePackageName,
+            'activeEndDate' => $activeEndDate,
+            'remainingSessions' => $remainingSessions,
         ];
     }
 
@@ -556,7 +792,9 @@ class SalesChatbotAI {
             'balo' => ['backpack', 'balo'],
             'đai' => ['belt', 'đai'],
             'đồng hồ' => ['watch', 'đồng hồ'],
-            'tạ' => ['dumbbell', 'barbell', 'kettlebell', 'tạ'],
+            'tạ tay' => ['dumbbell', 'barbell', 'kettlebell', 'tạ'],
+            'tạ ấm' => ['kettlebell', 'tạ'],
+            'dumbbell' => ['dumbbell'],
             'máy chạy' => ['treadmill', 'chạy bộ'],
             'xe đạp' => ['bike', 'xe đạp'],
             'xà đơn' => ['pull-up', 'xà đơn'],
