@@ -10,13 +10,17 @@
  * - Cơ chế Fallback tri thức nội bộ đảm bảo phản hồi chính xác ngay cả khi chưa cấu hình API key hoặc mất kết nối LLM.
  */
 
+require_once(__DIR__ . '/ChatbotFaqModel.php');
+
 class SalesChatbotAI {
     private $conn;
     private $config;
+    private $faqModel;
 
     public function __construct($dbConn, array $aiConfig = []) {
         $this->conn = $dbConn;
         $this->config = $aiConfig;
+        $this->faqModel = new ChatbotFaqModel($dbConn);
     }
 
     public function respond($message, array $history = [], int $userId = 0, string $customApiKey = ''): array {
@@ -34,6 +38,7 @@ class SalesChatbotAI {
             $llmReply = $this->callGeminiLLM($apiKey, $systemPrompt, $message, $history);
 
             if ($llmReply !== null) {
+                $matchedFaq = $this->faqModel->matchFaq($q, $dbContext['faqs']);
                 $cards = $this->resolveProductCardsForContext($q, $matchedProducts, $dbContext['products'], $llmReply['actionPath']);
                 $pkgCards = $this->resolvePackageCardsForContext($q, $dbContext['packages'], $llmReply['actionPath']);
                 return [
@@ -43,6 +48,7 @@ class SalesChatbotAI {
                     'engine' => 'Google Gemini (' . $llmReply['model'] . ')',
                     'reply' => $llmReply['reply'],
                     'followUp' => $llmReply['followUp'],
+                    'faqCategory' => $matchedFaq['category'] ?? null,
                     'packages' => $pkgCards,
                     'products' => $cards,
                     'suggestedAction' => $this->mapActionButton($llmReply['actionPath']),
@@ -97,10 +103,18 @@ class SalesChatbotAI {
             ? "\nTHÔNG TIN HỘI VIÊN ĐANG CHAT:\n{$dbContext['memberSummary']}\n"
             : '';
 
+        $faqText = [];
+        foreach (($dbContext['faqs'] ?? []) as $faq) {
+            $faqText[] = "- [{$faq['category']}] Hỏi: {$faq['question']}\n  Đáp: " . str_replace("\n", " ", $faq['answer']);
+        }
+        $faqBlock = !empty($faqText)
+            ? "\n\nCƠ SỞ TRI THỨC CÂU HỎI THƯỜNG GẶP (FAQ CHÍNH THỨC):\n" . implode("\n", $faqText)
+            : '';
+
         return "Bạn là THREE AI — Trợ lý tư vấn trực tuyến chính thức của trung tâm Yoga & Fitness THREEYOGA.\n"
             . "NGUYÊN TẮC TRẢ LỜI BẮT BUỘC:\n"
             . "1. Xưng 'mình', gọi khách hàng là 'bạn'. Giọng văn thân thiện, rõ ràng, chuyên nghiệp, trả lời ngắn gọn (tối đa 5-7 dòng chính).\n"
-            . "2. CHỈ SỬ DỤNG DỮ LIỆU THẬT bên dưới để báo giá gói tập, số buổi, lịch lớp học và sản phẩm. Tuyệt đối KHÔNG tự bịa tên gói, mức giá hoặc khung giờ không có trong dữ liệu.\n"
+            . "2. CHỈ SỬ DỤNG DỮ LIỆU THẬT bên dưới để báo giá gói tập, số buổi, lịch lớp học, sản phẩm và giải đáp câu hỏi thường gặp (FAQ). Tuyệt đối KHÔNG tự bịa tên gói, mức giá hoặc khung giờ không có trong dữ liệu.\n"
             . "3. Chính sách THREEYOGA: hỗ trợ thanh toán MoMo trực tuyến hoặc thanh toán trực tiếp tại quầy; gia hạn khi gói còn hạn sẽ được cộng dồn ngày còn lại; đăng ký buổi học trực tuyến nhận mã QR điểm danh và email xác nhận.\n"
             . "4. Ở cuối câu trả lời, luôn xuống dòng ghi đúng 3 dòng định dạng sau để giao diện hiển thị nút điều hướng:\n"
             . "FOLLOW_UP: <1 câu hỏi ngắn gợi mở bước tiếp theo cho khách>\n"
@@ -109,7 +123,8 @@ class SalesChatbotAI {
             . $memberInfo . "\n"
             . "DỮ LIỆU GÓI HỘI VIÊN ĐANG MỞ ĐĂNG KÝ:\n" . implode("\n", $pkgText) . "\n\n"
             . "DỮ LIỆU LỊCH LỚP HỌC HIỆN TẠI:\n" . implode("\n", $scheduleText) . "\n\n"
-            . "DỮ LIỆU SẢN PHẨM CỬA HÀNG:\n" . implode("\n", $prodText);
+            . "DỮ LIỆU SẢN PHẨM CỬA HÀNG:\n" . implode("\n", $prodText)
+            . $faqBlock;
     }
 
     /**
@@ -477,8 +492,54 @@ class SalesChatbotAI {
         ];
     }
 
+    private function buildFaqReply(array $faq, array $allFaqs): array {
+        $related = [];
+        foreach ($allFaqs as $item) {
+            if ((int)$item['id'] !== (int)$faq['id']) {
+                $related[] = $item['question'];
+            }
+            if (count($related) >= 3) {
+                break;
+            }
+        }
+
+        $action = (!empty($faq['action_label']) && !empty($faq['action_path']))
+            ? ['label' => $faq['action_label'], 'path' => $faq['action_path']]
+            : ['label' => 'Xem Gói hội viên →', 'path' => '/service'];
+
+        return [
+            'success' => true,
+            'botType' => 'sales',
+            'faqCategory' => $faq['category'],
+            'faqQuestion' => $faq['question'],
+            'reply' => $faq['answer'],
+            'followUp' => "Bạn còn thắc mắc nào khác về {$faq['category']} hoặc muốn xem thêm câu hỏi thường gặp bên dưới không?",
+            'packages' => [],
+            'products' => [],
+            'suggestedAction' => $action,
+            'suggestions' => $related,
+        ];
+    }
+
     private function generateRuleBasedReply(string $q, array $dbContext, array $matchedProducts): array {
-        // 0. ƯU TIÊN 1 (QW-57): Tư vấn combo người mới hoặc tư vấn chuyên sâu Gói tập theo nhu cầu / tần suất / ngân sách
+        // 0A. ƯU TIÊN GIẢI ĐÁP CÂU HỎI THƯỜNG GẶP - FAQ (QW-58)
+        // Trừ khi người dùng đang yêu cầu tư vấn/so sánh chọn gói tập theo ngân sách hoặc tần suất
+        $isExplicitPackageSelection = (
+            strpos($q, 'so sánh') !== false ||
+            strpos($q, 'tư vấn gói') !== false ||
+            strpos($q, 'chọn gói') !== false ||
+            strpos($q, 'ngân sách') !== false ||
+            strpos($q, 'buổi/tuần') !== false
+        );
+
+        if (!$isExplicitPackageSelection) {
+            $matchedFaq = $this->faqModel->matchFaq($q, $dbContext['faqs'] ?? []);
+            if ($matchedFaq !== null) {
+                return $this->buildFaqReply($matchedFaq, $dbContext['faqs'] ?? []);
+            }
+        }
+
+        // 0B. ƯU TIÊN TƯ VẤN GÓI TẬP & COMBO (QW-57)
         if (strpos($q, 'combo') !== false) {
             $starterProducts = $this->findMatchingProducts('yoga mat resistance foam', $dbContext['products']);
             $pkgCards = $this->formatPackageCards($dbContext['packages'], (int)($dbContext['packages'][0]['id'] ?? 0));
@@ -749,6 +810,7 @@ class SalesChatbotAI {
             'packages' => $packages,
             'products' => $products,
             'schedules' => $schedules,
+            'faqs' => $this->faqModel ? $this->faqModel->getActiveFaqs() : [],
             'memberSummary' => $memberSummary,
             'activePackageName' => $activePackageName,
             'activeEndDate' => $activeEndDate,

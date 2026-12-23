@@ -7,16 +7,43 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/ChatbotFaqModel.php');
 require_once(__DIR__ . '/SalesChatbotAI.php');
 require_once(__DIR__ . '/../AI_02_VirtualPTCoach/VirtualPTCoachAI.php');
 
 enableCORS();
+
+$database = new Database();
+$conn = $database->connect();
+
+// Hỗ trợ GET danh sách FAQ cho widget Chatbot trên website (QW-58)
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $action = trim((string)($_GET['action'] ?? 'faqs'));
+    if ($action === 'faqs') {
+        $faqModel = new ChatbotFaqModel($conn);
+        sendJsonResponse([
+            'success' => true,
+            'faqs' => $faqModel->getActiveFaqs(),
+        ], 200);
+    }
+    sendJsonResponse(['success' => false, 'message' => 'Invalid GET action'], 400);
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
 }
 
 $input = getJsonInput() ?? [];
+$action = trim((string)($input['action'] ?? ''));
+
+if ($action === 'getFaqs') {
+    $faqModel = new ChatbotFaqModel($conn);
+    sendJsonResponse([
+        'success' => true,
+        'faqs' => $faqModel->getActiveFaqs(),
+    ], 200);
+}
+
 $message = trim((string)($input['message'] ?? ''));
 $imageDataUrl = trim((string)($input['imageDataUrl'] ?? ''));
 $botType = trim((string)($input['botType'] ?? 'sales'));
@@ -27,9 +54,6 @@ $userId = isset($input['userId']) ? (int)$input['userId'] : 0;
 if ($message === '' && $imageDataUrl === '') {
     sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập câu hỏi hoặc đính kèm hình ảnh'], 400);
 }
-
-$database = new Database();
-$conn = $database->connect();
 
 $configFile = __DIR__ . '/../../config/ai_config.php';
 $aiConfig = file_exists($configFile) ? require($configFile) : [];

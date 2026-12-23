@@ -37,11 +37,11 @@ const PAGE_QUICK_PROMPTS = {
     "Thiết bị & Tạ tập tại nhà",
   ],
   default: [
+    "Giờ mở cửa & địa chỉ phòng tập?",
+    "Cách đặt lớp & điểm danh mã QR?",
     "Tư vấn gói tập phù hợp nhu cầu",
-    "Ngân sách dưới 1 triệu nên chọn gói nào?",
-    "So sánh 3 gói hội viên",
-    "Xem lịch các lớp Yoga",
-    "Mua Thảm tập & Phụ kiện Yoga",
+    "Gia hạn gói tập tính ngày thế nào?",
+    "Người mới đi tập cần chuẩn bị gì?",
   ],
 };
 
@@ -66,6 +66,9 @@ export default function ThreeAIChatBubble() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [engineLabel, setEngineLabel] = useState("THREE AI • Online 24/7");
   const [dynamicSuggestions, setDynamicSuggestions] = useState([]);
+  const [faqs, setFaqs] = useState([]);
+  const [showFaqDrawer, setShowFaqDrawer] = useState(false);
+  const [selectedFaqCat, setSelectedFaqCat] = useState("Tất cả");
 
   const chatEndRef = useRef(null);
   const inputRef = useRef(null);
@@ -91,8 +94,18 @@ export default function ThreeAIChatBubble() {
     if (isOpen) {
       setUnreadCount(0);
       setTimeout(() => inputRef.current?.focus(), 120);
+      if (faqs.length === 0) {
+        api
+          .post("AIController.php", { action: "getFaqs" })
+          .then((res) => {
+            if (Array.isArray(res.data?.faqs)) {
+              setFaqs(res.data.faqs);
+            }
+          })
+          .catch(() => {});
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, faqs.length]);
 
   const updateMessages = useCallback((updater) => {
     setMessages((prev) => {
@@ -155,6 +168,7 @@ export default function ThreeAIChatBubble() {
               sender: "bot",
               text: res.data.reply,
               followUp: res.data.followUp,
+              faqCategory: res.data.faqCategory || null,
               packages: res.data.packages || [],
               products: res.data.products || [],
               suggestedAction: res.data.suggestedAction,
@@ -301,17 +315,83 @@ export default function ThreeAIChatBubble() {
             </div>
           </div>
 
-          {/* Context Banner */}
-          <div className="px-4 py-1.5 bg-[#F3EEFF] border-b border-purple-100 flex items-center justify-between text-[11px] text-[#5B21B6] shrink-0">
+          {/* Context Banner + FAQ Toggle (QW-58) */}
+          <div className="px-4 py-1.5 bg-[#F3EEFF] border-b border-purple-100 flex items-center justify-between gap-2 text-[11px] text-[#5B21B6] shrink-0">
             <span className="font-semibold truncate">
               {user
                 ? `Xin chào, ${user.full_name || user.username}`
-                : "Hỗ trợ tư vấn gói tập, lịch lớp & cửa hàng"}
+                : "Hỗ trợ tư vấn gói tập, lịch lớp & FAQ"}
             </span>
-            <span className="text-[10px] text-purple-500 font-medium shrink-0 ml-2">
-              Lưu hội thoại tự động
-            </span>
+            <button
+              type="button"
+              onClick={() => setShowFaqDrawer((prev) => !prev)}
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold transition shrink-0 cursor-pointer ${
+                showFaqDrawer
+                  ? "bg-[#7C3AED] text-white"
+                  : "bg-white text-[#6D28D9] border border-purple-200 hover:bg-[#7C3AED] hover:text-white"
+              }`}
+            >
+              📚 Câu hỏi thường gặp {faqs.length > 0 ? `(${faqs.length})` : ""}
+            </button>
           </div>
+
+          {/* Collapsible FAQ Knowledge Drawer (QW-58) */}
+          {showFaqDrawer && (
+            <div className="bg-white border-b border-purple-200 px-3.5 py-2.5 max-h-56 overflow-y-auto shrink-0 space-y-2 shadow-inner">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold text-[#5B21B6]">
+                  📚 Chọn nhanh câu hỏi thường gặp:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowFaqDrawer(false)}
+                  className="text-[10px] text-gray-400 hover:text-gray-700 font-bold cursor-pointer"
+                >
+                  Đóng ✕
+                </button>
+              </div>
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
+                {["Tất cả", ...Array.from(new Set(faqs.map((f) => f.category)))].map(
+                  (cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedFaqCat(cat)}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap transition cursor-pointer ${
+                        selectedFaqCat === cat
+                          ? "bg-[#7C3AED] text-white"
+                          : "bg-purple-50 text-[#6D28D9] hover:bg-purple-100"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  )
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {faqs
+                  .filter(
+                    (f) => selectedFaqCat === "Tất cả" || f.category === selectedFaqCat
+                  )
+                  .map((faq) => (
+                    <button
+                      key={faq.id}
+                      type="button"
+                      onClick={() => {
+                        setShowFaqDrawer(false);
+                        void sendQuestion(faq.question);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl bg-[#FAF8FF] hover:bg-[#EDE9FE] border border-purple-100 text-xs font-semibold text-gray-800 hover:text-[#5B21B6] transition flex items-start justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="leading-snug">{faq.question}</span>
+                      <span className="text-[#7C3AED] text-xs font-black shrink-0">
+                        →
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
 
           {/* Messages Body */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#FAF8FF]">
@@ -334,6 +414,11 @@ export default function ThreeAIChatBubble() {
                   />
                   <div className="max-w-[88%] space-y-1.5">
                     <div className="bg-white border border-purple-100 text-gray-700 text-xs sm:text-sm p-3.5 rounded-2xl rounded-tl-sm shadow-xs space-y-2 leading-relaxed">
+                      {msg.faqCategory && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-extrabold">
+                          📘 Giải đáp FAQ • {msg.faqCategory}
+                        </span>
+                      )}
                       <p className="whitespace-pre-line">{msg.text}</p>
                       {msg.followUp && (
                         <p className="text-[#7C3AED] font-bold text-xs">
