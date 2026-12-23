@@ -10,6 +10,7 @@ const DEFAULT_MESSAGES = [
     sender: "bot",
     text: "Chào bạn! Mình là Trợ lý AI Tư vấn của THREEYOGA 🧘‍♀️\nBạn đang quan tâm đến Gói hội viên (590k / 990k / 1.490k), Lịch lớp Yoga & chỗ trống, hay dụng cụ tập luyện?",
     followUp: "Chọn nhanh một gợi ý bên dưới hoặc đặt câu hỏi bất kỳ cho mình nhé!",
+    classes: [],
     packages: [],
     products: [],
     suggestedAction: { label: "Xem Gói hội viên →", path: "/service" },
@@ -25,10 +26,10 @@ const PAGE_QUICK_PROMPTS = {
     "Tư vấn gói giảm cân & săn chắc vóc dáng",
   ],
   "/class": [
-    "Xem lịch các lớp Yoga",
-    "Người mới nên học Hatha hay Vinyasa?",
-    "Tư vấn gói tập phù hợp lịch lớp",
-    "So sánh 3 gói hội viên",
+    "Hôm nay có lớp Yoga nào còn chỗ trống?",
+    "Tra cứu lịch lớp buổi tối sau giờ làm",
+    "Lớp Hatha Yoga sáng Thứ 2 còn bao nhiêu chỗ?",
+    "Xem tất cả lớp, lịch học & chỗ trống",
   ],
   "/product": [
     "Mua Thảm tập & Phụ kiện Yoga",
@@ -169,6 +170,7 @@ export default function ThreeAIChatBubble() {
               text: res.data.reply,
               followUp: res.data.followUp,
               faqCategory: res.data.faqCategory || null,
+              classes: res.data.classes || [],
               packages: res.data.packages || [],
               products: res.data.products || [],
               suggestedAction: res.data.suggestedAction,
@@ -424,6 +426,81 @@ export default function ThreeAIChatBubble() {
                         <p className="text-[#7C3AED] font-bold text-xs">
                           {msg.followUp}
                         </p>
+                      )}
+
+                      {/* Render Live Class Schedule & Remaining Slots Cards (QW-59) */}
+                      {Array.isArray(msg.classes) && msg.classes.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {msg.classes.map((cls) => {
+                            const isFull = Number(cls.availableSlots) <= 0;
+                            const isLow =
+                              !isFull && Number(cls.availableSlots) <= 5;
+                            const fillPct = Math.min(
+                              100,
+                              Math.round(
+                                ((Number(cls.bookedCount) || 0) /
+                                  Math.max(1, Number(cls.capacity) || 20)) *
+                                  100
+                              )
+                            );
+                            return (
+                              <div
+                                key={cls.id}
+                                onClick={() => navigate(cls.path || "/class")}
+                                className="p-3 rounded-2xl bg-[#FAF8FF] hover:bg-[#F3EEFF] border border-purple-200/80 transition cursor-pointer group space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="text-xs font-black text-gray-900 truncate group-hover:text-[#6D28D9]">
+                                      {cls.className}
+                                    </span>
+                                    {cls.level && (
+                                      <span className="px-2 py-0.5 rounded-full bg-purple-100 text-[#6D28D9] text-[9px] font-bold shrink-0">
+                                        {cls.level}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${
+                                      isFull
+                                        ? "bg-red-100 text-red-700"
+                                        : isLow
+                                        ? "bg-amber-100 text-amber-700"
+                                        : "bg-emerald-100 text-emerald-700"
+                                    }`}
+                                  >
+                                    {isFull
+                                      ? "Hết chỗ"
+                                      : `● Còn ${cls.availableSlots}/${cls.capacity} chỗ`}
+                                  </span>
+                                </div>
+
+                                <div className="text-[11px] text-gray-600 space-y-0.5">
+                                  <p className="font-semibold text-[#5B21B6]">
+                                    🕒 {cls.timeSlot} • {cls.schedule}
+                                  </p>
+                                  <p className="truncate">
+                                    🧘 {cls.trainer} • 📍 {cls.roomName}
+                                  </p>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 pt-0.5">
+                                  <div className="flex-1 h-1.5 rounded-full bg-purple-100 overflow-hidden">
+                                    <div
+                                      className={`h-full rounded-full ${
+                                        isFull ? "bg-red-500" : "bg-[#7C3AED]"
+                                      }`}
+                                      style={{ width: `${Math.max(8, fillPct)}%` }}
+                                    />
+                                  </div>
+                                  <span className="px-2.5 py-1 rounded-lg bg-[#7C3AED] group-hover:bg-[#5B21B6] text-white text-[10px] font-bold shrink-0">
+                                    {isFull ? "Xem lớp" : "Đặt lớp →"}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
                       )}
 
                       {/* Render Package Consultation Cards inside Chatbox (QW-57) */}

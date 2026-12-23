@@ -41,6 +41,7 @@ class SalesChatbotAI {
                 $matchedFaq = $this->faqModel->matchFaq($q, $dbContext['faqs']);
                 $cards = $this->resolveProductCardsForContext($q, $matchedProducts, $dbContext['products'], $llmReply['actionPath']);
                 $pkgCards = $this->resolvePackageCardsForContext($q, $dbContext['packages'], $llmReply['actionPath']);
+                $clsCards = $this->resolveClassCardsForContext($q, $dbContext['liveClasses'] ?? [], $llmReply['actionPath']);
                 return [
                     'success' => true,
                     'botType' => 'sales',
@@ -49,6 +50,7 @@ class SalesChatbotAI {
                     'reply' => $llmReply['reply'],
                     'followUp' => $llmReply['followUp'],
                     'faqCategory' => $matchedFaq['category'] ?? null,
+                    'classes' => $clsCards,
                     'packages' => $pkgCards,
                     'products' => $cards,
                     'suggestedAction' => $this->mapActionButton($llmReply['actionPath']),
@@ -78,18 +80,9 @@ class SalesChatbotAI {
         }
 
         $scheduleText = [];
-        if (!empty($dbContext['schedules'])) {
-            foreach ($dbContext['schedules'] as $s) {
-                $roomLabel = !empty($s['room_name']) ? " tại {$s['room_name']}" : '';
-                $scheduleText[] = "- {$s['class_name']} ({$s['trainer_name']}): {$s['start_time']} - {$s['end_time']} • {$s['day_of_week']}{$roomLabel}";
-            }
-        } else {
-            $scheduleText = [
-                "- Hatha Yoga (HLV Linh Nguyễn): 06:00 – 07:00 • Thứ 2 - 4 - 6 (Cơ bản)",
-                "- Yoga bay / Aerial (HLV Thảo Trần): 17:30 – 18:30 • Thứ 2 - 4 - 6 (Nâng cao)",
-                "- Vinyasa Yoga (HLV Minh Anh): 18:00 – 19:00 • Thứ 3 - 5 - 7 (Trung cấp)",
-                "- Yin Yoga phục hồi (HLV Mai Phương): 19:30 – 20:30 • Hàng ngày (Mọi cấp độ)",
-            ];
+        foreach (($dbContext['liveClasses'] ?? []) as $cls) {
+            $slotLabel = "Còn {$cls['availableSlots']}/{$cls['capacity']} chỗ trống";
+            $scheduleText[] = "- {$cls['className']} [{$cls['level']}] ({$cls['trainer']}): {$cls['timeSlot']} • {$cls['schedule']} tại {$cls['roomName']} — {$slotLabel}";
         }
 
         $prodText = [];
@@ -521,7 +514,225 @@ class SalesChatbotAI {
         ];
     }
 
+    /**
+     * Kiểm tra câu hỏi có phải tra cứu lớp học / lịch tập / chỗ trống hay không (QW-59)
+     */
+    private function isClassScheduleLookupQuery(string $q): bool {
+        // Không cướp các câu hỏi FAQ hướng dẫn quy trình điểm danh / hủy lớp / giờ mở cửa
+        $faqHowTo = ['cách đặt lớp', 'điểm danh', 'mã qr', 'quét qr', 'trừ buổi', 'hủy lớp', 'hủy lịch', 'giờ mở cửa'];
+        foreach ($faqHowTo as $ht) {
+            if (strpos($q, $ht) !== false) {
+                return false;
+            }
+        }
+
+        $classTriggers = [
+            'chỗ trống', 'còn chỗ', 'bao nhiêu chỗ', 'sĩ số', 'còn trống', 'hết chỗ',
+            'lịch lớp', 'lịch tập', 'lịch học', 'xem lịch', 'tra cứu lớp', 'tra cứu lịch',
+            'lớp nào', 'có lớp', 'lớp yoga', 'các lớp', '4 lớp',
+            'hatha', 'vinyasa', 'yoga bay', 'aerial', 'yin yoga', 'lớp yin',
+            'ca sáng', 'ca tối', 'ca chiều', 'lớp sáng', 'lớp tối', 'buổi sáng', 'buổi tối', 'sau giờ làm',
+            'thứ 2', 'thứ 3', 'thứ 4', 'thứ 5', 'thứ 6', 'thứ 7', 'chủ nhật', 'hôm nay', 'ngày mai',
+            'hlv linh', 'hlv minh anh', 'hlv thảo', 'hlv mai phương',
+        ];
+        foreach ($classTriggers as $kw) {
+            if (strpos($q, $kw) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function resolveClassCardsForContext(string $q, array $liveClasses, string $actionPath): array {
+        if (empty($liveClasses)) {
+            return [];
+        }
+        if ($actionPath === '/class' || $this->isClassScheduleLookupQuery($q)) {
+            $filtered = $this->filterLiveClasses($q, $liveClasses);
+            return $filtered['classes'];
+        }
+        return [];
+    }
+
+    private function getVietnameseDayLabel(int $isoDay): string {
+        $map = [
+            1 => 'Thứ 2',
+            2 => 'Thứ 3',
+            3 => 'Thứ 4',
+            4 => 'Thứ 5',
+            5 => 'Thứ 6',
+            6 => 'Thứ 7',
+            7 => 'Chủ nhật',
+        ];
+        return $map[$isoDay] ?? 'Thứ 2';
+    }
+
+    private function doesScheduleMatchDay(string $scheduleStr, string $targetDay): bool {
+        $sLower = mb_strtolower($scheduleStr, 'UTF-8');
+        $dLower = mb_strtolower($targetDay, 'UTF-8');
+        if (strpos($sLower, 'hàng ngày') !== false || strpos($sLower, 'mỗi ngày') !== false) {
+            return true;
+        }
+        if (strpos($sLower, $dLower) !== false) {
+            return true;
+        }
+        // Xử lý định dạng rút gọn "Thứ 2 - 4 - 6" hoặc "Thứ 3 - 5 - 7"
+        if (preg_match('/thứ\s*([2-7])/u', $dLower, $m)) {
+            $num = $m[1];
+            if (preg_match('/(^|[\s\-–,])' . preg_quote($num, '/') . '($|[\s\-–,])/u', $sLower)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Lọc danh sách lớp theo thứ/hôm nay, buổi sáng/tối, bộ môn, HLV và chỗ trống (QW-59)
+     */
+    private function filterLiveClasses(string $q, array $liveClasses): array {
+        $targetDay = null;
+        $dayContextLabel = '';
+
+        if (strpos($q, 'hôm nay') !== false) {
+            $targetDay = $this->getVietnameseDayLabel((int)date('N'));
+            $dayContextLabel = "hôm nay ({$targetDay})";
+        } elseif (strpos($q, 'ngày mai') !== false) {
+            $tomorrowIso = ((int)date('N') % 7) + 1;
+            $targetDay = $this->getVietnameseDayLabel($tomorrowIso);
+            $dayContextLabel = "ngày mai ({$targetDay})";
+        } elseif (strpos($q, 'chủ nhật') !== false || strpos($q, 'cuối tuần') !== false) {
+            $targetDay = 'Chủ nhật';
+            $dayContextLabel = 'Chủ nhật';
+        } elseif (preg_match('/thứ\s*([2-7]|hai|ba|tư|năm|sáu|bảy)/u', $q, $m)) {
+            $wordMap = ['hai' => '2', 'ba' => '3', 'tư' => '4', 'năm' => '5', 'sáu' => '6', 'bảy' => '7'];
+            $num = $wordMap[$m[1]] ?? $m[1];
+            $targetDay = "Thứ {$num}";
+            $dayContextLabel = $targetDay;
+        }
+
+        $shiftFilter = null; // 'morning' | 'evening'
+        if (strpos($q, 'sáng') !== false || strpos($q, '06:00') !== false || strpos($q, '6h') !== false) {
+            $shiftFilter = 'morning';
+        } elseif (
+            strpos($q, 'tối') !== false ||
+            strpos($q, 'chiều') !== false ||
+            strpos($q, 'sau giờ làm') !== false ||
+            strpos($q, 'tan làm') !== false
+        ) {
+            $shiftFilter = 'evening';
+        }
+
+        $typeKeyword = null;
+        if (strpos($q, 'hatha') !== false) {
+            $typeKeyword = 'hatha';
+        } elseif (strpos($q, 'vinyasa') !== false) {
+            $typeKeyword = 'vinyasa';
+        } elseif (strpos($q, 'yoga bay') !== false || strpos($q, 'aerial') !== false) {
+            $typeKeyword = 'bay';
+        } elseif (strpos($q, 'yin') !== false) {
+            $typeKeyword = 'yin';
+        }
+
+        $onlyAvailable = (
+            strpos($q, 'còn chỗ') !== false ||
+            strpos($q, 'chỗ trống') !== false ||
+            strpos($q, 'còn trống') !== false
+        );
+
+        $matched = [];
+        foreach ($liveClasses as $cls) {
+            if ($targetDay !== null && !$this->doesScheduleMatchDay($cls['schedule'], $targetDay)) {
+                continue;
+            }
+            if ($shiftFilter !== null && $cls['shift'] !== $shiftFilter) {
+                continue;
+            }
+            if ($typeKeyword !== null) {
+                $nameNorm = mb_strtolower($cls['className'], 'UTF-8');
+                if (mb_strpos($nameNorm, $typeKeyword) === false) {
+                    continue;
+                }
+            }
+            if ($onlyAvailable && $cls['availableSlots'] <= 0) {
+                continue;
+            }
+            $matched[] = $cls;
+        }
+
+        $fallbackUsed = false;
+        if (empty($matched)) {
+            $matched = $liveClasses;
+            $fallbackUsed = true;
+        }
+
+        $criteriaParts = [];
+        if ($dayContextLabel !== '') {
+            $criteriaParts[] = "vào {$dayContextLabel}";
+        }
+        if ($shiftFilter === 'morning') {
+            $criteriaParts[] = 'khung giờ buổi sáng';
+        } elseif ($shiftFilter === 'evening') {
+            $criteriaParts[] = 'khung giờ chiều tối';
+        }
+        if ($typeKeyword !== null) {
+            $criteriaParts[] = 'bộ môn ' . mb_strtoupper($typeKeyword, 'UTF-8');
+        }
+
+        return [
+            'classes' => $matched,
+            'criteriaSummary' => implode(', ', $criteriaParts),
+            'fallbackUsed' => $fallbackUsed,
+        ];
+    }
+
+    private function buildClassLookupReply(string $q, array $dbContext): array {
+        $liveClasses = $dbContext['liveClasses'] ?? [];
+        $filtered = $this->filterLiveClasses($q, $liveClasses);
+        $classes = $filtered['classes'];
+
+        $totalAvailable = 0;
+        $lines = [];
+        foreach ($classes as $c) {
+            $totalAvailable += (int)$c['availableSlots'];
+            $slotStatus = $c['availableSlots'] > 0
+                ? "Còn {$c['availableSlots']}/{$c['capacity']} chỗ trống"
+                : "Đã đầy ({$c['capacity']}/{$c['capacity']})";
+            $lines[] = "• {$c['className']} ({$c['level']}) — {$c['timeSlot']} • {$c['schedule']} | {$c['trainer']} | {$slotStatus}";
+        }
+
+        if ($filtered['fallbackUsed'] && $filtered['criteriaSummary'] !== '') {
+            $header = "Hiện chưa có ca lớp khớp chính xác với tiêu chí ({$filtered['criteriaSummary']}). Mình gửi bạn toàn bộ lịch lớp & số chỗ trống thực tế đang mở đăng ký:";
+        } elseif ($filtered['criteriaSummary'] !== '') {
+            $count = count($classes);
+            $header = "📅 Kết quả tra cứu lịch lớp {$filtered['criteriaSummary']} ({$count} lớp • tổng còn {$totalAvailable} chỗ trống):";
+        } else {
+            $count = count($classes);
+            $header = "📅 Lịch học & số chỗ trống thực tế của {$count} lớp Yoga tại THREEYOGA:";
+        }
+
+        return [
+            'success' => true,
+            'botType' => 'sales',
+            'reply' => $header . "\n" . implode("\n", $lines),
+            'followUp' => "Bấm 'Đặt lớp →' trên thẻ lớp bất kỳ bên dưới để giữ chỗ, nhận mã QR check-in và email xác nhận tự động nhé!",
+            'classes' => $classes,
+            'packages' => [],
+            'products' => [],
+            'suggestedAction' => ['label' => 'Mở trang Đặt lớp & Lấy QR →', 'path' => '/class'],
+            'suggestions' => [
+                'Hôm nay có lớp Yoga nào còn chỗ trống?',
+                'Tra cứu lịch lớp buổi tối sau giờ làm',
+                'Tư vấn gói tập phù hợp lịch lớp',
+            ],
+        ];
+    }
+
     private function generateRuleBasedReply(string $q, array $dbContext, array $matchedProducts): array {
+        // 0. ƯU TIÊN TRA CỨU LỚP HỌC, LỊCH TẬP & CHỖ TRỐNG THỰC TẾ (QW-59)
+        if ($this->isClassScheduleLookupQuery($q) && !empty($dbContext['liveClasses'])) {
+            return $this->buildClassLookupReply($q, $dbContext);
+        }
+
         // 0A. ƯU TIÊN GIẢI ĐÁP CÂU HỎI THƯỜNG GẶP - FAQ (QW-58)
         // Trừ khi người dùng đang yêu cầu tư vấn/so sánh chọn gói tập theo ngân sách hoặc tần suất
         $isExplicitPackageSelection = (
@@ -675,7 +886,7 @@ class SalesChatbotAI {
             ];
         }
 
-        // 5. Tư vấn lịch các lớp Yoga
+        // 5. Tư vấn lịch các lớp Yoga (QW-59)
         if (
             strpos($q, 'lịch') !== false ||
             strpos($q, 'lớp') !== false ||
@@ -684,31 +895,7 @@ class SalesChatbotAI {
             strpos($q, 'yoga bay') !== false ||
             strpos($q, 'yin') !== false
         ) {
-            $lines = [];
-            if (!empty($dbContext['schedules'])) {
-                foreach ($dbContext['schedules'] as $s) {
-                    $roomLabel = !empty($s['room_name']) ? " ({$s['room_name']})" : '';
-                    $lines[] = "• {$s['class_name']} – {$s['trainer_name']}: {$s['start_time']} - {$s['end_time']} • {$s['day_of_week']}{$roomLabel}";
-                }
-            } else {
-                $lines = [
-                    "• Hatha Yoga (HLV Linh Nguyễn): 06:00 – 07:00 • Thứ 2 - 4 - 6",
-                    "• Yoga bay / Aerial (HLV Thảo Trần): 17:30 – 18:30 • Thứ 2 - 4 - 6",
-                    "• Vinyasa Yoga (HLV Minh Anh): 18:00 – 19:00 • Thứ 3 - 5 - 7",
-                    "• Yin Yoga phục hồi (HLV Mai Phương): 19:30 – 20:30 • Hàng ngày",
-                ];
-            }
-
-            return [
-                'success' => true,
-                'botType' => 'sales',
-                'reply' => "Lịch các lớp Yoga đang mở đăng ký tại THREEYOGA:\n" . implode("\n", $lines),
-                'followUp' => "Khi bấm 'Đăng ký lớp', bạn sẽ nhận ngay mã QR check-in và email xác nhận lịch học!",
-                'packages' => [],
-                'products' => [],
-                'suggestedAction' => ['label' => 'Đặt lịch lớp & Lấy QR →', 'path' => '/class'],
-                'suggestions' => ['Tư vấn gói tập phù hợp nhu cầu', 'Combo cho người mới bắt đầu', 'Mua Thảm tập & Phụ kiện Yoga'],
-            ];
+            return $this->buildClassLookupReply($q, $dbContext);
         }
 
         // 6. Mặc định: Giới thiệu dịch vụ tư vấn Gói tập & Cửa hàng
@@ -755,7 +942,7 @@ class SalesChatbotAI {
                 $tblCheck = $this->conn->query("SHOW TABLES LIKE 'class_schedules'");
                 if ($tblCheck && $tblCheck->rowCount() > 0) {
                     $stmtSch = $this->conn->query(
-                        "SELECT cs.class_name, cs.trainer_name, cs.day_of_week,
+                        "SELECT cs.id, cs.room_id, cs.class_name, cs.trainer_name, cs.day_of_week,
                                 TIME_FORMAT(cs.start_time, '%H:%i') AS start_time,
                                 TIME_FORMAT(cs.end_time, '%H:%i') AS end_time,
                                 r.name AS room_name
@@ -806,16 +993,166 @@ class SalesChatbotAI {
             }
         }
 
+        $liveClasses = $this->buildLiveClassesCatalog($schedules);
+
         return [
             'packages' => $packages,
             'products' => $products,
             'schedules' => $schedules,
+            'liveClasses' => $liveClasses,
             'faqs' => $this->faqModel ? $this->faqModel->getActiveFaqs() : [],
             'memberSummary' => $memberSummary,
             'activePackageName' => $activePackageName,
             'activeEndDate' => $activeEndDate,
             'remainingSessions' => $remainingSessions,
         ];
+    }
+
+    /**
+     * Tổng hợp danh sách lớp học kèm phòng tập, lịch học và số chỗ trống thực tế từ CSDL (QW-59)
+     */
+    private function buildLiveClassesCatalog(array $dbSchedules): array {
+        $roomsById = [];
+        $bookedByRoom = [];
+
+        if ($this->conn) {
+            try {
+                $rStmt = $this->conn->query("SELECT id, name, description FROM rooms ORDER BY id ASC");
+                if ($rStmt) {
+                    foreach ($rStmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                        $roomsById[(int)$r['id']] = $r;
+                    }
+                }
+
+                $cbCheck = $this->conn->query("SHOW TABLES LIKE 'class_bookings'");
+                if ($cbCheck && $cbCheck->rowCount() > 0) {
+                    $bStmt = $this->conn->query(
+                        "SELECT room_id, COUNT(*) AS cnt
+                         FROM class_bookings
+                         WHERE status = 'registered'
+                         GROUP BY room_id"
+                    );
+                    if ($bStmt) {
+                        foreach ($bStmt->fetchAll(PDO::FETCH_ASSOC) as $b) {
+                            $bookedByRoom[(int)$b['room_id']] = (int)$b['cnt'];
+                        }
+                    }
+                }
+            } catch (Exception $e) {
+                // Fallback
+            }
+        }
+
+        // 4 lớp chuẩn trên trang /class gắn trực tiếp với rooms (id 1..4) và số lượng thảm/võng thực tế
+        $coreTemplates = [
+            [
+                'roomId' => 1,
+                'className' => 'Hatha Yoga',
+                'level' => 'Cơ bản',
+                'trainer' => 'HLV Linh Nguyễn',
+                'schedule' => 'Thứ 2 - 4 - 6',
+                'timeSlot' => '06:00 – 07:00',
+                'shift' => 'morning',
+                'capacity' => 20,
+                'defaultRoom' => 'Hatha Yoga Studio',
+                'defaultAddress' => 'Tầng 2, 302 Lê Văn Trúc, TP. Thủ Đức, TP.HCM',
+            ],
+            [
+                'roomId' => 2,
+                'className' => 'Vinyasa Yoga',
+                'level' => 'Trung cấp',
+                'trainer' => 'HLV Minh Anh',
+                'schedule' => 'Thứ 3 - 5 - 7',
+                'timeSlot' => '18:00 – 19:00',
+                'shift' => 'evening',
+                'capacity' => 25,
+                'defaultRoom' => 'Vinyasa Yoga Studio',
+                'defaultAddress' => 'Tầng 3, 45/9 Nguyễn Hải Minh, Gò Vấp, TP.HCM',
+            ],
+            [
+                'roomId' => 3,
+                'className' => 'Yoga bay (Aerial)',
+                'level' => 'Nâng cao',
+                'trainer' => 'HLV Thảo Trần',
+                'schedule' => 'Thứ 2 - 4 - 6',
+                'timeSlot' => '17:30 – 18:30',
+                'shift' => 'evening',
+                'capacity' => 16,
+                'defaultRoom' => 'Aerial Yoga Studio',
+                'defaultAddress' => 'Tầng 4, 1287 Hoa Phượng Tím, Quận 11, TP.HCM',
+            ],
+            [
+                'roomId' => 4,
+                'className' => 'Yin Yoga phục hồi',
+                'level' => 'Mọi cấp độ',
+                'trainer' => 'HLV Mai Phương',
+                'schedule' => 'Hàng ngày',
+                'timeSlot' => '19:30 – 20:30',
+                'shift' => 'evening',
+                'capacity' => 20,
+                'defaultRoom' => 'Yin & Zen Yoga Studio',
+                'defaultAddress' => 'Tầng 2, 69 Phạm Hùng, Bình Chánh, TP.HCM',
+            ],
+        ];
+
+        $catalog = [];
+        foreach ($coreTemplates as $tpl) {
+            $rid = $tpl['roomId'];
+            $roomRow = $roomsById[$rid] ?? null;
+            $booked = $bookedByRoom[$rid] ?? 0;
+            $cap = $tpl['capacity'];
+            $avail = max(0, $cap - $booked);
+
+            $catalog[] = [
+                'id' => 'core_' . $rid,
+                'roomId' => $rid,
+                'className' => $tpl['className'],
+                'level' => $tpl['level'],
+                'trainer' => $tpl['trainer'],
+                'schedule' => $tpl['schedule'],
+                'timeSlot' => $tpl['timeSlot'],
+                'shift' => $tpl['shift'],
+                'roomName' => $roomRow['name'] ?? $tpl['defaultRoom'],
+                'address' => $roomRow['description'] ?? $tpl['defaultAddress'],
+                'capacity' => $cap,
+                'bookedCount' => $booked,
+                'availableSlots' => $avail,
+                'path' => '/class',
+            ];
+        }
+
+        // Bổ sung các ca lớp xếp lịch động từ bảng class_schedules (nếu khác ca mặc định)
+        $capacityByRoom = [1 => 20, 2 => 25, 3 => 16, 4 => 20];
+        foreach ($dbSchedules as $idx => $s) {
+            $rid = isset($s['room_id']) ? (int)$s['room_id'] : 1;
+            $startHour = (int)substr((string)($s['start_time'] ?? '06:00'), 0, 2);
+            $cap = $capacityByRoom[$rid] ?? 20;
+            $booked = $bookedByRoom[$rid] ?? 0;
+            $avail = max(0, $cap - $booked);
+            $rawName = trim((string)($s['class_name'] ?? 'Yoga Class'));
+            // Chuẩn hóa lỗi gõ thường gặp nếu dữ liệu test ghi 'yoya'
+            $cleanName = preg_replace('/^yoya\b/iu', 'Yoga', $rawName);
+            $cleanName = mb_convert_case($cleanName, MB_CASE_TITLE, 'UTF-8');
+
+            $catalog[] = [
+                'id' => 'sch_' . ($s['id'] ?? ($idx + 1)),
+                'roomId' => $rid,
+                'className' => $cleanName . ' (Ca bổ sung)',
+                'level' => 'Theo ca xếp lịch',
+                'trainer' => $s['trainer_name'] ?? 'HLV THREEYOGA',
+                'schedule' => $s['day_of_week'] ?? 'Hàng tuần',
+                'timeSlot' => ($s['start_time'] ?? '06:00') . ' – ' . ($s['end_time'] ?? '07:00'),
+                'shift' => ($startHour < 12) ? 'morning' : 'evening',
+                'roomName' => $s['room_name'] ?? ($roomsById[$rid]['name'] ?? 'Studio THREEYOGA'),
+                'address' => $roomsById[$rid]['description'] ?? 'THREEYOGA Center, TP.HCM',
+                'capacity' => $cap,
+                'bookedCount' => $booked,
+                'availableSlots' => $avail,
+                'path' => '/class',
+            ];
+        }
+
+        return $catalog;
     }
 
     private function formatProductCards(array $products): array {
