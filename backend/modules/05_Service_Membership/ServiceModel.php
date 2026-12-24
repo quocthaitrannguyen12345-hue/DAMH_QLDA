@@ -539,6 +539,22 @@ class ServiceModel {
             return [false, 'Trạng thái không hợp lệ'];
         }
 
+        // QW-126: Sau khi bỏ UNIQUE(user_id, status), đảm bảo mỗi hội viên chỉ có tối đa 1 gói active
+        if ($nextStatus === 'active') {
+            $dupStmt = $this->conn->prepare(
+                "SELECT id FROM user_services
+                 WHERE user_id = :user_id AND status = 'active' AND id <> :id
+                 LIMIT 1"
+            );
+            $dupStmt->execute([
+                ':user_id' => (int)$service['user_id'],
+                ':id'      => (int)$userServiceId,
+            ]);
+            if ($dupStmt->fetch(\PDO::FETCH_ASSOC)) {
+                return [false, 'Hội viên đã có một gói đang hoạt động (active). Chỉ được phép có tối đa 1 gói active tại một thời điểm.'];
+            }
+        }
+
         $startDate = $service['start_date'];
         $endDate = $service['end_date'];
         $remainingSessions = (int)($service['remaining_sessions'] ?? 0);

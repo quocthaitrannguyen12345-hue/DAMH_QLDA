@@ -247,7 +247,7 @@ CREATE TABLE IF NOT EXISTS `user_services` (
   `status` enum('active','expired') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_user_active` (`user_id`,`status`),
+  KEY `idx_us_user_status` (`user_id`,`status`),
   KEY `idx_us_user_id` (`user_id`),
   KEY `idx_us_package_id` (`package_id`),
   KEY `idx_us_status` (`status`),
