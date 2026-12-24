@@ -37,7 +37,7 @@ const STATUS_BADGE = {
 export default function ChatbotManagement() {
   const adminUser = useSelector((state) => state.auth.user);
 
-  const [activeTab, setActiveTab] = useState("inbox"); // 'inbox' | 'faqs' | 'settings'
+  const [activeTab, setActiveTab] = useState("inbox");
   const [loading, setLoading] = useState(true);
   const [notification, setNotification] = useState(null);
 
@@ -52,7 +52,6 @@ export default function ChatbotManagement() {
     activeFaqs: 0,
   });
 
-  // Inbox state
   const [conversations, setConversations] = useState([]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedConvId, setSelectedConvId] = useState(null);
@@ -61,14 +60,12 @@ export default function ChatbotManagement() {
   const [replyText, setReplyText] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
 
-  // FAQ CRUD state
   const [faqs, setFaqs] = useState([]);
   const [faqSearch, setFaqSearch] = useState("");
   const [showFaqModal, setShowFaqModal] = useState(false);
   const [faqForm, setFaqForm] = useState(EMPTY_FAQ);
   const [savingFaq, setSavingFaq] = useState(false);
 
-  // Settings state
   const [settings, setSettings] = useState({
     bot_name: "THREE AI • TRỢ LÝ ẢO",
     welcome_message: "",
@@ -97,7 +94,11 @@ export default function ChatbotManagement() {
         }
         if (convList.length > 0) {
           setSelectedConvId((prevId) => {
-            if (preserveSelection && prevId && convList.some((c) => Number(c.id) === Number(prevId))) {
+            if (
+              preserveSelection &&
+              prevId &&
+              convList.some((c) => Number(c.id) === Number(prevId))
+            ) {
               return prevId;
             }
             return Number(convList[0].id);
@@ -136,7 +137,6 @@ export default function ChatbotManagement() {
     }
   }, [selectedConvId, loadConversationDetail]);
 
-  // Tự động làm mới danh sách hội thoại mỗi 5 giây khi đang ở tab Inbox
   useEffect(() => {
     if (activeTab !== "inbox") return undefined;
     const timer = setInterval(() => {
@@ -154,7 +154,9 @@ export default function ChatbotManagement() {
     setSendingReply(true);
     try {
       const staffName =
-        adminUser?.full_name || adminUser?.username || "Quản trị viên THREEYOGA";
+        adminUser?.full_name ||
+        adminUser?.username ||
+        "Quản trị viên THREEYOGA";
       const res = await api.post("ChatbotAdminController.php", {
         action: "staffReply",
         conversationId: selectedConvId,
@@ -188,7 +190,7 @@ export default function ChatbotManagement() {
         notify(
           newStatus === "bot_active"
             ? "Đã chuyển phiên chat về lại cho Trợ lý AI"
-            : "Đã đóng phiên hỗ trợ"
+            : "Đã đóng phiên hỗ trợ",
         );
         await loadConversationDetail(selectedConvId);
         await loadOverview(true);
@@ -300,7 +302,7 @@ export default function ChatbotManagement() {
   };
 
   const filteredConversations = conversations.filter((c) =>
-    statusFilter === "all" ? true : c.status === statusFilter
+    statusFilter === "all" ? true : c.status === statusFilter,
   );
 
   const filteredFaqs = faqs.filter((f) => {
@@ -323,14 +325,14 @@ export default function ChatbotManagement() {
         />
       )}
 
-      {/* Header Title */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-gray-900">
             Quản trị Trợ lý ảo &amp; Chatbot THREE AI
           </h1>
           <p className="text-sm text-gray-500">
-            Tiếp nhận hội thoại khách hàng cần nhân viên hỗ trợ, quản lý kho tri thức FAQ và cấu hình System Prompt
+            Tiếp nhận hội thoại khách hàng cần nhân viên hỗ trợ, quản lý kho tri
+            thức FAQ và cấu hình System Prompt
           </p>
         </div>
         <button
@@ -342,7 +344,6 @@ export default function ChatbotManagement() {
         </button>
       </div>
 
-      {/* Top KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 shadow-2xs">
           <p className="text-xs font-bold text-amber-700 uppercase">
@@ -399,7 +400,6 @@ export default function ChatbotManagement() {
         </div>
       </div>
 
-      {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-3">
         <button
           type="button"
@@ -449,11 +449,9 @@ export default function ChatbotManagement() {
         </div>
       ) : null}
 
-      {/* TAB 1: LIVE CONVERSATIONS & STAFF HANDOFF INBOX */}
       {!loading && activeTab === "inbox" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left list */}
-          <div className="lg:col-span-4 bg-white rounded-2xl border border-gray-200 shadow-xs flex flex-col h-[560px] overflow-hidden">
+        <div className="flex flex-col lg:flex-row gap-5 w-full items-stretch">
+          <div className="w-full lg:w-[340px] xl:w-[380px] shrink-0 bg-white rounded-2xl border border-gray-200 shadow-xs flex flex-col h-[580px] overflow-hidden">
             <div className="p-3.5 border-b border-gray-100 space-y-2.5">
               <h3 className="text-sm font-black text-gray-900">
                 Danh sách phiên hội thoại
@@ -470,7 +468,7 @@ export default function ChatbotManagement() {
                     key={f.key}
                     type="button"
                     onClick={() => setStatusFilter(f.key)}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer whitespace-nowrap ${
                       statusFilter === f.key
                         ? "bg-[#7C3AED] text-white"
                         : "bg-gray-100 text-gray-600 hover:bg-gray-200"
@@ -508,7 +506,7 @@ export default function ChatbotManagement() {
                           #{conv.id} • {conv.customer_name}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${badge.cls}`}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 whitespace-nowrap ${badge.cls}`}
                         >
                           {badge.label}
                         </span>
@@ -527,29 +525,32 @@ export default function ChatbotManagement() {
             </div>
           </div>
 
-          {/* Right transcript & staff reply */}
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-200 shadow-xs flex flex-col h-[560px] overflow-hidden">
+          <div className="flex-1 min-w-0 bg-white rounded-2xl border border-gray-200 shadow-xs flex flex-col h-[580px] overflow-hidden">
             {selectedConv ? (
               <>
-                <div className="px-5 py-3.5 bg-[#1E162B] text-white flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-black">
+                <div className="px-5 py-3.5 bg-[#1E162B] text-white flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-black truncate">
                         Phiên #{selectedConv.id} — {selectedConv.customer_name}
                       </h3>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                          (STATUS_BADGE[selectedConv.status] || STATUS_BADGE.bot_active)
-                            .cls
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 whitespace-nowrap ${
+                          (
+                            STATUS_BADGE[selectedConv.status] ||
+                            STATUS_BADGE.bot_active
+                          ).cls
                         }`}
                       >
                         {
-                          (STATUS_BADGE[selectedConv.status] || STATUS_BADGE.bot_active)
-                            .label
+                          (
+                            STATUS_BADGE[selectedConv.status] ||
+                            STATUS_BADGE.bot_active
+                          ).label
                         }
                       </span>
                     </div>
-                    <p className="text-xs text-purple-200 mt-0.5">
+                    <p className="text-xs text-purple-200 mt-0.5 break-words">
                       {selectedConv.customer_email
                         ? `Email: ${selectedConv.customer_email}`
                         : `Session: ${selectedConv.session_key}`}
@@ -559,12 +560,14 @@ export default function ChatbotManagement() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {selectedConv.status !== "bot_active" && (
                       <button
                         type="button"
-                        onClick={() => void handleChangeConvStatus("bot_active")}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
+                        onClick={() =>
+                          void handleChangeConvStatus("bot_active")
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
                       >
                         🤖 Trả về cho AI
                       </button>
@@ -573,7 +576,7 @@ export default function ChatbotManagement() {
                       <button
                         type="button"
                         onClick={() => void handleChangeConvStatus("closed")}
-                        className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition cursor-pointer"
+                        className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
                       >
                         ✓ Đóng phiên
                       </button>
@@ -581,18 +584,17 @@ export default function ChatbotManagement() {
                   </div>
                 </div>
 
-                {/* Messages Transcript */}
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF8FF]">
                   {convMessages.map((m) =>
                     m.sender === "system" ? (
                       <div key={m.id} className="flex justify-center">
-                        <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs max-w-[88%] whitespace-pre-line">
+                        <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs max-w-[88%] whitespace-pre-line break-words">
                           {m.message}
                         </div>
                       </div>
                     ) : m.sender === "user" ? (
                       <div key={m.id} className="flex justify-start">
-                        <div className="bg-white border border-gray-200 text-gray-900 px-4 py-2.5 rounded-2xl rounded-tl-sm max-w-[78%] shadow-2xs">
+                        <div className="bg-white border border-gray-200 text-gray-900 px-4 py-2.5 rounded-2xl rounded-tl-sm max-w-[78%] shadow-2xs break-words">
                           <span className="block text-[10px] font-extrabold text-[#7C3AED] mb-0.5">
                             👤 Khách hàng ({selectedConv.customer_name})
                           </span>
@@ -606,7 +608,7 @@ export default function ChatbotManagement() {
                       </div>
                     ) : m.sender === "staff" ? (
                       <div key={m.id} className="flex justify-end">
-                        <div className="bg-sky-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[78%] shadow-xs">
+                        <div className="bg-sky-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[78%] shadow-xs break-words">
                           <span className="block text-[10px] font-extrabold text-sky-100 mb-0.5">
                             👩‍💼 Nhân viên: {m.sender_name || "Tư vấn viên"}
                           </span>
@@ -620,7 +622,7 @@ export default function ChatbotManagement() {
                       </div>
                     ) : (
                       <div key={m.id} className="flex justify-end">
-                        <div className="bg-[#EDE9FE] text-[#4C1D95] border border-purple-200 px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[78%]">
+                        <div className="bg-[#EDE9FE] text-[#4C1D95] border border-purple-200 px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[78%] break-words">
                           <span className="block text-[10px] font-extrabold text-[#6D28D9] mb-0.5">
                             🤖 THREE AI (Tự động)
                           </span>
@@ -632,11 +634,10 @@ export default function ChatbotManagement() {
                           </span>
                         </div>
                       </div>
-                    )
+                    ),
                   )}
                 </div>
 
-                {/* Staff Reply Box */}
                 <form
                   onSubmit={handleSendStaffReply}
                   className="p-3.5 bg-white border-t border-gray-200 flex items-center gap-2.5"
@@ -646,12 +647,12 @@ export default function ChatbotManagement() {
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     placeholder="Nhập tin nhắn phản hồi trực tiếp của Nhân viên tư vấn cho khách hàng..."
-                    className="flex-1 text-sm px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-300 focus:outline-none focus:border-[#7C3AED]"
+                    className="flex-1 min-w-0 text-sm px-4 py-2.5 rounded-xl bg-gray-50 border border-gray-300 focus:outline-none focus:border-[#7C3AED]"
                   />
                   <button
                     type="submit"
                     disabled={sendingReply || !replyText.trim()}
-                    className="px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer shrink-0"
+                    className="px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold transition cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     {sendingReply ? "Đang gửi..." : "Gửi phản hồi →"}
                   </button>
@@ -659,14 +660,14 @@ export default function ChatbotManagement() {
               </>
             ) : (
               <div className="flex-1 flex items-center justify-center text-sm text-gray-400">
-                Chọn một phiên hội thoại ở cột bên trái để xem chi tiết &amp; phản hồi.
+                Chọn một phiên hội thoại ở cột bên trái để xem chi tiết &amp;
+                phản hồi.
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* TAB 2: FAQ KNOWLEDGE BASE CRUD */}
       {!loading && activeTab === "faqs" && (
         <div className="bg-white rounded-2xl border border-gray-200 shadow-xs p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -723,7 +724,9 @@ export default function ChatbotManagement() {
                             : "bg-gray-200 text-gray-600"
                         }`}
                       >
-                        {Number(item.is_active) === 1 ? "● Đang hiển thị" : "○ Đang ẩn"}
+                        {Number(item.is_active) === 1
+                          ? "● Đang hiển thị"
+                          : "○ Đang ẩn"}
                       </button>
                     </td>
                     <td className="py-3 px-3 align-top text-right space-x-2 whitespace-nowrap">
@@ -750,7 +753,6 @@ export default function ChatbotManagement() {
         </div>
       )}
 
-      {/* TAB 3: PROMPT & AI ENGINE SETTINGS */}
       {!loading && activeTab === "settings" && (
         <form
           onSubmit={handleSaveSettings}
@@ -830,7 +832,6 @@ export default function ChatbotManagement() {
         </form>
       )}
 
-      {/* FAQ CREATE / EDIT MODAL */}
       {showFaqModal && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -933,7 +934,10 @@ export default function ChatbotManagement() {
                     type="text"
                     value={faqForm.action_label}
                     onChange={(e) =>
-                      setFaqForm((f) => ({ ...f, action_label: e.target.value }))
+                      setFaqForm((f) => ({
+                        ...f,
+                        action_label: e.target.value,
+                      }))
                     }
                     placeholder="Xem Gói hội viên →"
                     className="w-full px-3.5 py-2 rounded-xl border border-gray-300 text-sm"
