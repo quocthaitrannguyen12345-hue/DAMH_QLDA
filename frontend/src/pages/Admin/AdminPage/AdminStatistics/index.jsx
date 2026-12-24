@@ -70,6 +70,7 @@ export default function AdminStatistics() {
 
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
+  const [periodDays, setPeriodDays] = useState(30);
   const [data, setData] = useState({
     systemOverview: null,
     revenueByDay: [],
@@ -133,7 +134,7 @@ export default function AdminStatistics() {
         warehouseItems,
       ] = await Promise.all([
         statisticsAPI.getSystemOverview(),
-        statisticsAPI.getRevenueByDay(30),
+        statisticsAPI.getRevenueByDay(periodDays),
         statisticsAPI.getRevenueByMonth(12),
         statisticsAPI.getRevenueByPaymentMethod(),
         statisticsAPI.getRevenueByService(10),
@@ -181,7 +182,61 @@ export default function AdminStatistics() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [periodDays]);
+
+  const handleExportCsv = () => {
+    const ov = data.systemOverview || {};
+    const rows = [
+      ["BÁO CÁO THỐNG KÊ HỆ THỐNG THREEYOGA"],
+      ["Ngày xuất báo cáo", new Date().toLocaleString("vi-VN")],
+      ["Khoảng thống kê doanh thu theo ngày", `${periodDays} ngày gần nhất`],
+      [],
+      ["1. TỔNG QUAN HỆ THỐNG", "Giá trị"],
+      ["Tổng người dùng", ov.totalUsers ?? 0],
+      ["Tổng đơn hàng", ov.totalOrders ?? 0],
+      ["Doanh thu gói hội viên (VND)", ov.serviceRevenue ?? 0],
+      ["Doanh thu đơn hàng sản phẩm (VND)", ov.orderRevenue ?? 0],
+      ["Tổng doanh thu hợp nhất (VND)", ov.totalRevenue ?? 0],
+      ["Số phòng tập", ov.totalRooms ?? 0],
+      ["Hội viên đang hoạt động", ov.activeMembers ?? 0],
+      [],
+      ["2. DOANH THU THEO NGÀY", "Số giao dịch", "Doanh thu (VND)"],
+      ...(data.revenueByDay || []).map((r) => [r.date, r.order_count, r.revenue]),
+      [],
+      ["3. DOANH THU THEO PHƯƠNG THỨC THANH TOÁN", "Số giao dịch", "Doanh thu (VND)"],
+      ...(data.revenueByPaymentMethod || []).map((r) => [
+        r.payment_method,
+        r.order_count,
+        r.revenue,
+      ]),
+      [],
+      ["4. DOANH THU THEO GÓI TẬP", "Số giao dịch", "Doanh thu (VND)"],
+      ...(data.revenueByService || []).map((r) => [
+        r.service_name,
+        r.transaction_count,
+        r.total_revenue,
+      ]),
+      [],
+      ["5. TOP KHÁCH HÀNG CHI TIÊU", "Chi tiêu SP (VND)", "Chi tiêu Gói tập (VND)", "Tổng (VND)"],
+      ...(data.topTotalSpenders || []).map((r) => [
+        r.username,
+        r.product_spent,
+        r.service_spent,
+        r.total_spent,
+      ]),
+    ];
+
+    const escapeCell = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+    const csvContent =
+      "\uFEFF" + rows.map((row) => row.map(escapeCell).join(",")).join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `bao-cao-thong-ke-threeyoga-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     if (user) {
@@ -220,15 +275,35 @@ export default function AdminStatistics() {
                 <span className="text-red-500">THỐNG</span>
                 <span className="text-yellow-500 ml-2">KÊ</span>
               </h1>
-              <p className="text-slate-400">Tổng hợp dữ liệu kinh doanh và vận hành phòng gym</p>
+              <p className="text-slate-400">Tổng hợp doanh thu gói tập, đơn hàng &amp; vận hành trung tâm THREEYOGA</p>
             </div>
-            <button
-              type="button"
-              onClick={fetchAllData}
-              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold transition"
-            >
-              Làm mới dữ liệu
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={periodDays}
+                onChange={(e) => setPeriodDays(Number(e.target.value))}
+                className="px-3.5 py-2.5 rounded-xl bg-slate-700 border border-slate-600 text-white text-sm font-semibold focus:outline-none focus:border-amber-400"
+                title="Chọn khoảng thời gian biểu đồ doanh thu theo ngày"
+              >
+                <option value={7}>7 ngày gần nhất</option>
+                <option value={30}>30 ngày gần nhất</option>
+                <option value={90}>90 ngày gần nhất</option>
+                <option value={365}>365 ngày gần nhất</option>
+              </select>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition cursor-pointer"
+              >
+                Xuất báo cáo CSV
+              </button>
+              <button
+                type="button"
+                onClick={fetchAllData}
+                className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition cursor-pointer"
+              >
+                Làm mới dữ liệu
+              </button>
+            </div>
           </div>
         </div>
 
