@@ -12,7 +12,7 @@ const DEFAULT_CLASSES = [
     trainer: "HLV Linh Nguyễn",
     time: "06:00 – 07:00 • 60 phút",
     schedule: "Thứ 2 - 4 - 6",
-    image: "/images/about-page/about-intro-1.jpg",
+    image: "/images/classes/hatha-yoga.webp",
     defaultAddress: "Phòng Studio 1 - Tầng 2, THREEYOGA Center",
     defaultEquipments: [
       { item_id: 1, item_name: "Thảm Yoga định tuyến cao cấp", quantity: 20 },
@@ -26,7 +26,7 @@ const DEFAULT_CLASSES = [
     trainer: "HLV Minh Anh",
     time: "18:00 – 19:00 • 60 phút",
     schedule: "Thứ 3 - 5 - 7",
-    image: "/images/about-page/mission-vision-1.jpg",
+    image: "/images/classes/vinyasa-yoga.webp",
     defaultAddress: "Phòng Studio 2 - Tầng 3, THREEYOGA Center",
     defaultEquipments: [
       { item_id: 1, item_name: "Thảm Yoga chống trượt", quantity: 25 },
@@ -40,7 +40,7 @@ const DEFAULT_CLASSES = [
     trainer: "HLV Thảo Trần",
     time: "17:30 – 18:30 • 60 phút",
     schedule: "Thứ 2 - 4 - 6",
-    image: "/images/about-page/history-2.jpg",
+    image: "/images/classes/yoga-bay.webp",
     defaultAddress: "Phòng Aerial Studio - Tầng 4, THREEYOGA Center",
     defaultEquipments: [
       { item_id: 1, item_name: "Võng lụa Aerial Yoga tiêu chuẩn", quantity: 16 },
@@ -53,7 +53,7 @@ const DEFAULT_CLASSES = [
     trainer: "HLV Mai Phương",
     time: "19:30 – 20:30 • 60 phút",
     schedule: "Hàng ngày",
-    image: "/images/about-page/mission-vision-3.jpg",
+    image: "/images/classes/yin-yoga.webp",
     defaultAddress: "Phòng Zen Studio - Tầng 2, THREEYOGA Center",
     defaultEquipments: [
       { item_id: 1, item_name: "Gối ôm phục hồi (Yoga Bolster)", quantity: 20 },
