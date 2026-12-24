@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../../API/api";
 import Notification from "../../../components/Notification";
@@ -14,6 +14,159 @@ const DAYS_OF_WEEK = [
   "Thứ 7",
   "Chủ nhật",
 ];
+const DAY_SHORT = {
+  "Thứ 2": "T2",
+  "Thứ 3": "T3",
+  "Thứ 4": "T4",
+  "Thứ 5": "T5",
+  "Thứ 6": "T6",
+  "Thứ 7": "T7",
+  "Chủ nhật": "CN",
+};
+// QW-53: chọn nhanh nhiều thứ khi xếp lịch
+const DAY_PRESETS = [
+  { label: "2 - 4 - 6", days: ["Thứ 2", "Thứ 4", "Thứ 6"] },
+  { label: "3 - 5 - 7", days: ["Thứ 3", "Thứ 5", "Thứ 7"] },
+  { label: "Cả tuần", days: DAYS_OF_WEEK },
+];
+
+// QW-53: ô nhập giờ kiểu 24 giờ, gõ tay từng phần giờ và phút (HH:MM).
+// Không dùng <input type="time"> vì trình duyệt tiếng Việt hiển thị SA/CH
+// và dễ lưu nhầm 18:00 thành 06:00.
+const pad2 = (n) => String(n).padStart(2, "0");
+const clampNum = (text, max) => {
+  const n = parseInt(text, 10);
+  if (Number.isNaN(n)) return 0;
+  return Math.min(Math.max(n, 0), max);
+};
+
+function TimeInput({ value, onChange, label }) {
+  const [hh = "06", mm = "00"] = (value || "06:00").split(":");
+  // Chữ đang gõ dở (vd "1" khi định gõ "18"); null = hiển thị giá trị đã lưu
+  // Lưu cả trong ref để các phím gõ nhanh liên tiếp luôn đọc đúng giá trị mới nhất
+  const [draftH, setDraftHState] = useState(null);
+  const [draftM, setDraftMState] = useState(null);
+  const draftHRef = useRef(null);
+  const draftMRef = useRef(null);
+  const setDraftH = (v) => {
+    draftHRef.current = v;
+    setDraftHState(v);
+  };
+  const setDraftM = (v) => {
+    draftMRef.current = v;
+    setDraftMState(v);
+  };
+  const minuteRef = useRef(null);
+
+  const commitHour = (text) => {
+    setDraftH(null);
+    onChange(`${pad2(clampNum(text, 23))}:${mm}`);
+  };
+  const commitMinute = (text) => {
+    setDraftM(null);
+    onChange(`${hh}:${pad2(clampNum(text, 59))}`);
+  };
+
+  // Gõ số: ô vừa được chọn thì bắt đầu lại từ đầu (gõ "18" -> 18), không phụ thuộc vị trí con trỏ.
+  // Gõ đủ 2 số, hoặc 1 số không thể là chữ số đầu (giờ > 2, phút > 5) thì lưu luôn.
+  const typeHour = (text) => {
+    if (text.length === 2 || (text.length === 1 && Number(text) > 2)) {
+      commitHour(text);
+      minuteRef.current?.focus(); // giờ xong thì nhảy sang ô phút
+    } else {
+      setDraftH(text);
+    }
+  };
+  const typeMinute = (text) => {
+    if (text.length === 2 || (text.length === 1 && Number(text) > 5)) {
+      commitMinute(text);
+    } else {
+      setDraftM(text);
+    }
+  };
+
+  // Xử lý phím cho một ô (giờ hoặc phút); chỉ chạy khi gõ phím, không chạy lúc render
+  const handleSegmentKey = (e, draftRef, setDraft, typeFn, bump) => {
+    if (/^\d$/.test(e.key)) {
+      e.preventDefault();
+      typeFn(((draftRef.current ?? "") + e.key).slice(-2));
+    } else if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      setDraft("");
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      // Mũi tên lên / xuống để tăng / giảm
+      e.preventDefault();
+      bump(e.key === "ArrowUp" ? 1 : -1);
+    }
+  };
+  const handleHourKey = (e) =>
+    handleSegmentKey(e, draftHRef, setDraftH, typeHour, (step) =>
+      onChange(`${pad2((Number(hh) + step + 24) % 24)}:${mm}`),
+    );
+  const handleMinuteKey = (e) =>
+    handleSegmentKey(e, draftMRef, setDraftM, typeMinute, (step) =>
+      onChange(`${hh}:${pad2((Number(mm) + step + 60) % 60)}`),
+    );
+
+  // Dự phòng cho bàn phím ảo (điện thoại) không gửi phím số qua onKeyDown
+  const handleHourChange = (e) =>
+    typeHour(e.target.value.replace(/\D/g, "").slice(-2));
+  const handleMinuteChange = (e) =>
+    typeMinute(e.target.value.replace(/\D/g, "").slice(-2));
+
+  const finishHour = () => {
+    if (draftHRef.current) commitHour(draftHRef.current);
+    else setDraftH(null);
+  };
+  const finishMinute = () => {
+    if (draftMRef.current) commitMinute(draftMRef.current);
+    else setDraftM(null);
+  };
+
+  const segmentClass =
+    "bg-transparent text-center text-white text-sm font-semibold tabular-nums rounded focus:outline-none focus:bg-yellow-500 focus:text-gray-900";
+  // Ghi đè padding/viền mặc định của CSS Flowbite cho ô input, để luôn thấy đủ 2 chữ số
+  const segmentStyle = {
+    width: "2.75rem",
+    padding: "0.25rem 0",
+    border: "none",
+    boxShadow: "none",
+  };
+
+  return (
+    <div className="w-full flex items-center gap-0.5 px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 focus-within:ring-2 focus-within:ring-yellow-500">
+      <input
+        type="text"
+        inputMode="numeric"
+        aria-label={`${label} - giờ (0-23)`}
+        value={draftH ?? hh}
+        onFocus={() => setDraftH(null)}
+        onChange={handleHourChange}
+        onKeyDown={handleHourKey}
+        onBlur={finishHour}
+        maxLength={2}
+        className={segmentClass}
+        style={segmentStyle}
+      />
+      <span className="text-gray-300 font-bold">:</span>
+      <input
+        ref={minuteRef}
+        type="text"
+        inputMode="numeric"
+        aria-label={`${label} - phút (0-59)`}
+        value={draftM ?? mm}
+        onFocus={() => setDraftM(null)}
+        onChange={handleMinuteChange}
+        onKeyDown={handleMinuteKey}
+        onBlur={finishMinute}
+        maxLength={2}
+        className={segmentClass}
+        style={segmentStyle}
+      />
+      <span className="ml-auto text-[11px] text-gray-400">24 giờ</span>
+    </div>
+  );
+}
 
 export default function RoomManagement() {
   const navigate = useNavigate();
@@ -33,16 +186,32 @@ export default function RoomManagement() {
     className: "",
     roomId: "",
     trainerName: "",
-    dayOfWeek: "Thứ 2",
+    daysOfWeek: ["Thứ 2"],
     startTime: "06:00",
     endTime: "07:00",
   });
+
+  // Thêm mới: chọn được nhiều thứ. Đang sửa một buổi: chỉ chọn 1 thứ.
+  const toggleScheduleDay = (day) => {
+    setScheduleForm((prev) => {
+      if (editingScheduleId) return { ...prev, daysOfWeek: [day] };
+      const has = prev.daysOfWeek.includes(day);
+      const next = has
+        ? prev.daysOfWeek.filter((d) => d !== day)
+        : [...prev.daysOfWeek, day];
+      return {
+        ...prev,
+        daysOfWeek: DAYS_OF_WEEK.filter((d) => next.includes(d)),
+      };
+    });
+  };
 
   const fetchSchedules = async () => {
     try {
       const token = localStorage.getItem("authToken") || "temp-token";
       const res = await api.get("ClassScheduleController.php", {
-        params: { action: "getAll" },
+        // includeHidden: lấy cả lớp đang ẩn để admin bật lại được (QW-53)
+        params: { action: "getAll", includeHidden: 1 },
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.data?.success) {
@@ -138,7 +307,7 @@ export default function RoomManagement() {
       className: "",
       roomId: rooms[0] ? String(rooms[0].id) : "",
       trainerName: "",
-      dayOfWeek: "Thứ 2",
+      daysOfWeek: ["Thứ 2"],
       startTime: "06:00",
       endTime: "07:00",
     });
@@ -147,20 +316,33 @@ export default function RoomManagement() {
   const handleSaveSchedule = async (e) => {
     e.preventDefault();
     setScheduleError("");
+    if (scheduleForm.daysOfWeek.length === 0) {
+      setScheduleError("Vui lòng chọn ít nhất một thứ trong tuần!");
+      return;
+    }
     setSubmittingSchedule(true);
 
     try {
       const token = localStorage.getItem("authToken") || "temp-token";
-      const payload = {
-        action: editingScheduleId ? "update" : "create",
-        ...(editingScheduleId ? { id: editingScheduleId } : {}),
+      const baseFields = {
         className: scheduleForm.className,
         roomId: Number(scheduleForm.roomId),
         trainerName: scheduleForm.trainerName,
-        dayOfWeek: scheduleForm.dayOfWeek,
         startTime: scheduleForm.startTime,
         endTime: scheduleForm.endTime,
       };
+      const payload = editingScheduleId
+        ? {
+            action: "update",
+            id: editingScheduleId,
+            ...baseFields,
+            dayOfWeek: scheduleForm.daysOfWeek[0],
+          }
+        : {
+            action: "createMany",
+            ...baseFields,
+            daysOfWeek: scheduleForm.daysOfWeek,
+          };
 
       const res = await api.post("ClassScheduleController.php", payload, {
         headers: { Authorization: `Bearer ${token}` },
@@ -194,7 +376,7 @@ export default function RoomManagement() {
       className: item.class_name,
       roomId: String(item.room_id),
       trainerName: item.trainer_name,
-      dayOfWeek: item.day_of_week,
+      daysOfWeek: [item.day_of_week],
       startTime: item.start_time,
       endTime: item.end_time,
     });
@@ -226,6 +408,43 @@ export default function RoomManagement() {
     } catch (error) {
       setNotification({
         message: error.response?.data?.message || "Lỗi khi xóa lịch",
+        type: "error",
+      });
+    }
+  };
+
+  // QW-53: ẩn / hiện lớp trên trang Lớp học của hội viên (không xóa dữ liệu)
+  const handleToggleScheduleStatus = async (item) => {
+    const willHide = item.status === "active";
+    try {
+      const token = localStorage.getItem("authToken") || "temp-token";
+      const res = await api.post(
+        "ClassScheduleController.php",
+        {
+          action: "setStatus",
+          id: item.id,
+          status: willHide ? "cancelled" : "active",
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (res.data?.success) {
+        setNotification({
+          message:
+            res.data.message ||
+            (willHide ? "Đã ẩn lớp học" : "Đã hiện lớp học"),
+          type: "success",
+        });
+        await fetchSchedules();
+      } else {
+        setNotification({
+          message: res.data?.message || "Không thể đổi trạng thái lớp học",
+          type: "error",
+        });
+      }
+    } catch (error) {
+      setNotification({
+        message:
+          error.response?.data?.message || "Lỗi khi đổi trạng thái lớp học",
         type: "error",
       });
     }
@@ -557,41 +776,66 @@ export default function RoomManagement() {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-300 mb-1">
-                  Thứ trong tuần *
+                  Thứ trong tuần *{" "}
+                  <span className="font-normal text-gray-400">
+                    {editingScheduleId
+                      ? "(đang sửa 1 buổi: chọn 1 thứ)"
+                      : "(chọn được nhiều thứ)"}
+                  </span>
                 </label>
-                <select
-                  value={scheduleForm.dayOfWeek}
-                  onChange={(e) =>
-                    setScheduleForm({
-                      ...scheduleForm,
-                      dayOfWeek: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
-                >
-                  {DAYS_OF_WEEK.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap gap-1.5">
+                  {DAYS_OF_WEEK.map((d) => {
+                    const selected = scheduleForm.daysOfWeek.includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        title={d}
+                        aria-pressed={selected}
+                        onClick={() => toggleScheduleDay(d)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${
+                          selected
+                            ? "bg-yellow-500 border-yellow-500 text-gray-900"
+                            : "bg-gray-700 border-gray-600 text-gray-300 hover:border-yellow-500"
+                        }`}
+                      >
+                        {DAY_SHORT[d]}
+                      </button>
+                    );
+                  })}
+                </div>
+                {!editingScheduleId && (
+                  <div className="flex flex-wrap gap-2 mt-1.5 text-[11px]">
+                    <span className="text-gray-400">Chọn nhanh:</span>
+                    {DAY_PRESETS.map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() =>
+                          setScheduleForm((prev) => ({
+                            ...prev,
+                            daysOfWeek: [...p.days],
+                          }))
+                        }
+                        className="text-yellow-400 hover:underline"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-gray-300 mb-1">
                   Giờ bắt đầu *
                 </label>
-                <input
-                  type="time"
+                <TimeInput
+                  label="Giờ bắt đầu"
                   value={scheduleForm.startTime}
-                  onChange={(e) =>
-                    setScheduleForm({
-                      ...scheduleForm,
-                      startTime: e.target.value,
-                    })
+                  onChange={(v) =>
+                    setScheduleForm((prev) => ({ ...prev, startTime: v }))
                   }
-                  className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
-                  required
                 />
               </div>
 
@@ -599,17 +843,12 @@ export default function RoomManagement() {
                 <label className="block text-xs font-semibold text-gray-300 mb-1">
                   Giờ kết thúc *
                 </label>
-                <input
-                  type="time"
+                <TimeInput
+                  label="Giờ kết thúc"
                   value={scheduleForm.endTime}
-                  onChange={(e) =>
-                    setScheduleForm({
-                      ...scheduleForm,
-                      endTime: e.target.value,
-                    })
+                  onChange={(v) =>
+                    setScheduleForm((prev) => ({ ...prev, endTime: v }))
                   }
-                  className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
-                  required
                 />
               </div>
             </div>
@@ -655,6 +894,9 @@ export default function RoomManagement() {
                     Lịch học
                   </th>
                   <th className="px-5 py-3 text-gray-300 font-semibold">
+                    Trạng thái
+                  </th>
+                  <th className="px-5 py-3 text-gray-300 font-semibold">
                     Thao tác
                   </th>
                 </tr>
@@ -663,7 +905,7 @@ export default function RoomManagement() {
                 {schedules.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={5}
+                      colSpan={6}
                       className="px-5 py-8 text-center text-gray-400"
                     >
                       Chưa có lịch lớp học nào được xếp.
@@ -673,7 +915,9 @@ export default function RoomManagement() {
                   schedules.map((item) => (
                     <tr
                       key={item.id}
-                      className="border-b border-gray-700 hover:bg-gray-750"
+                      className={`border-b border-gray-700 hover:bg-gray-750 ${
+                        item.status === "active" ? "" : "opacity-60"
+                      }`}
                     >
                       <td className="px-5 py-3 font-semibold text-white">
                         {item.class_name}
@@ -688,6 +932,17 @@ export default function RoomManagement() {
                         {item.day_of_week} • {item.start_time} - {item.end_time}
                       </td>
                       <td className="px-5 py-3">
+                        {item.status === "active" ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 text-xs font-semibold">
+                            Đang hiển thị
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-gray-600/40 text-gray-300 text-xs font-semibold">
+                            Đang ẩn
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3">
                         <div className="flex gap-2">
                           <button
                             type="button"
@@ -695,6 +950,22 @@ export default function RoomManagement() {
                             className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-600 text-white text-xs"
                           >
                             Sửa
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleScheduleStatus(item)}
+                            className={`px-3 py-1 rounded text-white text-xs ${
+                              item.status === "active"
+                                ? "bg-gray-600 hover:bg-gray-500"
+                                : "bg-emerald-600 hover:bg-emerald-700"
+                            }`}
+                            title={
+                              item.status === "active"
+                                ? "Ẩn lớp khỏi trang Lớp học của hội viên"
+                                : "Hiện lại lớp trên trang Lớp học"
+                            }
+                          >
+                            {item.status === "active" ? "Ẩn" : "Hiện"}
                           </button>
                           <button
                             type="button"

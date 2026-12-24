@@ -41,10 +41,14 @@ class ClassScheduleController {
                 return $this->getAll();
             case 'create':
                 return $this->create($input);
+            case 'createMany':
+                return $this->createMany($input);
             case 'update':
                 return $this->update($input);
             case 'delete':
                 return $this->delete($input);
+            case 'setStatus':
+                return $this->setStatus($input);
             default:
                 $this->sendJson(['success' => false, 'message' => 'Action not found'], 404);
         }
@@ -54,7 +58,9 @@ class ClassScheduleController {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
             $this->sendJson(['success' => false, 'message' => 'Method not allowed'], 405);
         }
-        $schedules = $this->model->getAll();
+        // includeHidden=1: trang quản trị lấy cả lớp đang ẩn (QW-53)
+        $includeHidden = isset($_GET['includeHidden']) && $_GET['includeHidden'] === '1';
+        $schedules = $this->model->getAll($includeHidden);
         $this->sendJson(['success' => true, 'schedules' => $schedules], 200);
     }
 
@@ -90,6 +96,64 @@ class ClassScheduleController {
             'success' => true,
             'message' => 'Xếp lịch lớp học thành công!',
             'scheduleId' => $id,
+        ], 201);
+    }
+
+    /**
+     * Xếp lịch một lớp cho nhiều thứ cùng lúc (QW-53).
+     * Body: { action: 'createMany', className, roomId, trainerName, daysOfWeek: ['Thứ 2', 'Thứ 4', ...], startTime, endTime }
+     * Kiểm tra trùng phòng / trùng HLV cho từng thứ; nếu có thứ nào trùng thì không lưu buổi nào.
+     */
+    private function createMany($input) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->sendJson(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        $validDays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+        $rawDays = isset($input['daysOfWeek']) && is_array($input['daysOfWeek']) ? $input['daysOfWeek'] : [];
+        $days = [];
+        foreach ($validDays as $d) {
+            if (in_array($d, $rawDays, true)) {
+                $days[] = $d;
+            }
+        }
+        if (count($days) === 0) {
+            $this->sendJson(['success' => false, 'message' => 'Vui lòng chọn ít nhất một thứ trong tuần!'], 400);
+        }
+
+        $validated = $this->validateInput(array_merge($input, ['dayOfWeek' => $days[0]]));
+        if (!$validated['valid']) {
+            $this->sendJson(['success' => false, 'message' => $validated['message']], 400);
+        }
+        $data = $validated['data'];
+
+        $conflicts = [];
+        foreach ($days as $day) {
+            $conflictMessage = $this->model->checkConflict(
+                $data['room_id'],
+                $data['trainer_name'],
+                $day,
+                $data['start_time'],
+                $data['end_time']
+            );
+            if ($conflictMessage !== null) {
+                $conflicts[] = $conflictMessage;
+            }
+        }
+        if (count($conflicts) > 0) {
+            $this->sendJson([
+                'success' => false,
+                'code' => 'SCHEDULE_CONFLICT',
+                'message' => 'Chưa lưu buổi nào. ' . implode(' ', $conflicts),
+                'conflicts' => $conflicts,
+            ], 409);
+        }
+
+        $ids = $this->model->createMany($data, $days);
+        $this->sendJson([
+            'success' => true,
+            'message' => 'Đã xếp lịch ' . count($ids) . ' buổi: ' . implode(', ', $days) . '.',
+            'scheduleIds' => $ids,
         ], 201);
     }
 
@@ -145,6 +209,58 @@ class ClassScheduleController {
 
         $this->model->delete($id);
         $this->sendJson(['success' => true, 'message' => 'Đã xóa lịch lớp học'], 200);
+    }
+
+    /**
+     * Ẩn / hiện lớp học (QW-53).
+     * Body: { action: 'setStatus', id, status: 'active' | 'cancelled' }
+     * Khi hiện lại lớp, kiểm tra trùng phòng / trùng HLV với các lớp đang hiển thị.
+     */
+    private function setStatus($input) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->sendJson(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        $id = isset($input['id']) ? (int)$input['id'] : 0;
+        $status = trim((string)($input['status'] ?? ''));
+
+        if ($id <= 0) {
+            $this->sendJson(['success' => false, 'message' => 'Thiếu ID lịch học'], 400);
+        }
+        if (!in_array($status, ['active', 'cancelled'], true)) {
+            $this->sendJson(['success' => false, 'message' => 'Trạng thái không hợp lệ'], 400);
+        }
+
+        $schedule = $this->model->getById($id);
+        if (!$schedule) {
+            $this->sendJson(['success' => false, 'message' => 'Không tìm thấy lịch lớp học'], 404);
+        }
+
+        if ($status === 'active') {
+            $conflictMessage = $this->model->checkConflict(
+                $schedule['room_id'],
+                $schedule['trainer_name'],
+                $schedule['day_of_week'],
+                $schedule['start_time'],
+                $schedule['end_time'],
+                $id
+            );
+            if ($conflictMessage !== null) {
+                $this->sendJson([
+                    'success' => false,
+                    'code' => 'SCHEDULE_CONFLICT',
+                    'message' => 'Không thể hiện lại lớp. ' . $conflictMessage,
+                ], 409);
+            }
+        }
+
+        $this->model->setStatus($id, $status);
+        $this->sendJson([
+            'success' => true,
+            'message' => $status === 'active'
+                ? 'Đã hiện lớp học trên trang Lớp học'
+                : 'Đã ẩn lớp học khỏi trang Lớp học',
+        ], 200);
     }
 
     private function validateInput($input) {
