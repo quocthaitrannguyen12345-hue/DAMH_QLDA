@@ -303,4 +303,58 @@ CREATE TABLE IF NOT EXISTS `wishlists` (
   CONSTRAINT `fk_wishlists_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ----------------------------------------------------------------------------
+-- 9. Các bảng trước đây do code PHP tự tạo lúc chạy (QW-125)
+--    Khai báo sẵn trong file SQL để import một lần là đủ CSDL.
+-- ----------------------------------------------------------------------------
+
+-- 9.1 password_resets: mã xác nhận quên mật khẩu (AuthController.php)
+CREATE TABLE IF NOT EXISTS `password_resets` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `account_id` int NOT NULL,
+  `code_hash` varchar(255) NOT NULL,
+  `attempts` int NOT NULL DEFAULT '0',
+  `expires_at` datetime NOT NULL,
+  `used` tinyint(1) NOT NULL DEFAULT '0',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_pr_account` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9.2 class_schedules: lịch lớp học do admin xếp (ClassScheduleModel.php)
+CREATE TABLE IF NOT EXISTS `class_schedules` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `class_name` varchar(255) NOT NULL,
+  `room_id` int NOT NULL,
+  `trainer_name` varchar(150) NOT NULL,
+  `day_of_week` varchar(50) NOT NULL,
+  `start_time` time NOT NULL,
+  `end_time` time NOT NULL,
+  `status` enum('active','cancelled') NOT NULL DEFAULT 'active',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_cs_room_day` (`room_id`,`day_of_week`),
+  KEY `idx_cs_trainer_day` (`trainer_name`,`day_of_week`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 9.3 class_bookings: hội viên đăng ký lớp & mã QR điểm danh (ClassBookingModel.php)
+CREATE TABLE IF NOT EXISTS `class_bookings` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  `room_id` int NOT NULL,
+  `class_name` varchar(255) NOT NULL,
+  `trainer` varchar(150) DEFAULT NULL,
+  `schedule` varchar(150) DEFAULT NULL,
+  `time_slot` varchar(150) DEFAULT NULL,
+  `booking_code` varchar(150) NOT NULL,
+  `status` enum('registered','cancelled') NOT NULL DEFAULT 'registered',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_booking_code` (`booking_code`),
+  KEY `idx_cb_user_status` (`user_id`,`status`),
+  KEY `idx_cb_room` (`room_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
