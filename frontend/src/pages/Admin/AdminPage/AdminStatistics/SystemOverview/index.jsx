@@ -40,16 +40,18 @@ export default function SystemOverview({ systemOverview }) {
       {
         title: "Tổng doanh thu",
         value: formatCurrency(systemOverview?.totalRevenue || 0),
+        subtitle: `Gói tập: ${formatCurrency(systemOverview?.serviceRevenue || 0)} • Đơn hàng: ${formatCurrency(systemOverview?.orderRevenue || 0)}`,
         bg: "from-amber-500 to-amber-700",
       },
       {
-        title: "Số phòng gym",
+        title: "Số phòng tập",
         value: systemOverview?.totalRooms || 0,
         bg: "from-violet-500 to-violet-700",
       },
       {
         title: "Hội viên hoạt động",
         value: systemOverview?.activeMembers || 0,
+        subtitle: `${systemOverview?.serviceTransactionCount || 0} giao dịch gói tập`,
         bg: "from-rose-500 to-rose-700",
       },
     ],
@@ -58,13 +60,14 @@ export default function SystemOverview({ systemOverview }) {
 
   return (
     <section className="mb-10">
-      <SectionTitle index="1" title="Tổng Quan Hệ Thống" subtitle="Chỉ số chính của website" />
+      <SectionTitle index="1" title="Tổng Quan Hệ Thống" subtitle="Chỉ số kinh doanh & vận hành thực tế của THREEYOGA" />
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
         {overviewCards.map((card) => (
           <CountUpCard
             key={card.title}
             title={card.title}
             value={card.value}
+            subtitle={card.subtitle}
             bg={card.bg}
           />
         ))}

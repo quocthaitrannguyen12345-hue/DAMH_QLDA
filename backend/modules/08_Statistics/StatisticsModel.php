@@ -43,54 +43,96 @@ class StatisticsModel {
     public function getSystemOverview() {
         $totalUsers = $this->fetchOne("SELECT COUNT(*) AS count FROM accounts WHERE role = 'user'")['count'] ?? 0;
         $totalOrders = $this->fetchOne("SELECT COUNT(*) AS count FROM orders")['count'] ?? 0;
-        $totalRevenue = $this->fetchOne("SELECT COALESCE(SUM(total_amount), 0) AS total FROM orders WHERE status = 'delivered'")['total'] ?? 0;
+        $orderRevenue = (float)($this->fetchOne("SELECT COALESCE(SUM(total_amount), 0) AS total FROM orders WHERE status = 'delivered'")['total'] ?? 0);
+        $serviceRevenue = (float)($this->fetchOne("SELECT COALESCE(SUM(amount), 0) AS total FROM service_payment_history WHERE is_revenue = 1")['total'] ?? 0);
+        $totalRevenue = $orderRevenue + $serviceRevenue;
         $totalRooms = $this->fetchOne("SELECT COUNT(*) AS count FROM rooms")['count'] ?? 0;
         $activeMembers = $this->fetchOne("SELECT COUNT(*) AS count FROM user_services WHERE status = 'active'")['count'] ?? 0;
+        $serviceTxCount = (int)($this->fetchOne("SELECT COUNT(*) AS count FROM service_payment_history WHERE is_revenue = 1")['count'] ?? 0);
 
         return [
             'totalUsers' => (int)$totalUsers,
             'totalOrders' => (int)$totalOrders,
-            'totalRevenue' => (float)$totalRevenue,
+            'orderRevenue' => $orderRevenue,
+            'serviceRevenue' => $serviceRevenue,
+            'totalRevenue' => $totalRevenue,
             'totalRooms' => (int)$totalRooms,
             'activeMembers' => (int)$activeMembers,
+            'serviceTransactionCount' => $serviceTxCount,
         ];
     }
 
     public function getRevenueByDay($days = 30) {
         $days = $this->toPositiveInt($days, 30);
-        $sql = "SELECT DATE(created_at) AS date,
-                       COALESCE(SUM(total_amount), 0) AS revenue,
-                       COUNT(*) AS order_count
-                FROM orders
-                WHERE status = 'delivered'
-                  AND created_at >= DATE_SUB(NOW(), INTERVAL {$days} DAY)
-                GROUP BY DATE(created_at)
-                ORDER BY DATE(created_at) ASC";
+        // QW-63: Gộp doanh thu thực từ cả đơn hàng sản phẩm (delivered) và gói hội viên (is_revenue = 1)
+        $sql = "SELECT date,
+                       COALESCE(SUM(revenue), 0) AS revenue,
+                       COALESCE(SUM(order_count), 0) AS order_count
+                FROM (
+                    SELECT DATE(created_at) AS date,
+                           total_amount AS revenue,
+                           1 AS order_count
+                    FROM orders
+                    WHERE status = 'delivered'
+                      AND created_at >= DATE_SUB(NOW(), INTERVAL {$days} DAY)
+                    UNION ALL
+                    SELECT DATE(created_at) AS date,
+                           amount AS revenue,
+                           1 AS order_count
+                    FROM service_payment_history
+                    WHERE is_revenue = 1
+                      AND created_at >= DATE_SUB(NOW(), INTERVAL {$days} DAY)
+                ) combined
+                GROUP BY date
+                ORDER BY date ASC";
 
         return $this->fetchAll($sql);
     }
 
     public function getRevenueByMonth($months = 12) {
         $months = $this->toPositiveInt($months, 12);
-        $sql = "SELECT DATE_FORMAT(created_at, '%Y-%m') AS month_label,
-                       COALESCE(SUM(total_amount), 0) AS revenue,
-                       COUNT(*) AS order_count
-                FROM orders
-                WHERE status = 'delivered'
-                  AND created_at >= DATE_SUB(NOW(), INTERVAL {$months} MONTH)
-                GROUP BY DATE_FORMAT(created_at, '%Y-%m')
+        $sql = "SELECT month_label,
+                       COALESCE(SUM(revenue), 0) AS revenue,
+                       COALESCE(SUM(order_count), 0) AS order_count
+                FROM (
+                    SELECT DATE_FORMAT(created_at, '%Y-%m') AS month_label,
+                           total_amount AS revenue,
+                           1 AS order_count
+                    FROM orders
+                    WHERE status = 'delivered'
+                      AND created_at >= DATE_SUB(NOW(), INTERVAL {$months} MONTH)
+                    UNION ALL
+                    SELECT DATE_FORMAT(created_at, '%Y-%m') AS month_label,
+                           amount AS revenue,
+                           1 AS order_count
+                    FROM service_payment_history
+                    WHERE is_revenue = 1
+                      AND created_at >= DATE_SUB(NOW(), INTERVAL {$months} MONTH)
+                ) combined
+                GROUP BY month_label
                 ORDER BY month_label ASC";
 
         return $this->fetchAll($sql);
     }
 
     public function getRevenueByPaymentMethod() {
-        $sql = "SELECT COALESCE(payment_method, 'unknown') AS payment_method,
-                       COALESCE(SUM(total_amount), 0) AS revenue,
-                       COUNT(*) AS order_count
-                FROM orders
-                WHERE status = 'delivered'
-                GROUP BY COALESCE(payment_method, 'unknown')
+        $sql = "SELECT payment_method,
+                       COALESCE(SUM(revenue), 0) AS revenue,
+                       COALESCE(SUM(order_count), 0) AS order_count
+                FROM (
+                    SELECT COALESCE(payment_method, 'unknown') AS payment_method,
+                           total_amount AS revenue,
+                           1 AS order_count
+                    FROM orders
+                    WHERE status = 'delivered'
+                    UNION ALL
+                    SELECT COALESCE(payment_method, 'unknown') AS payment_method,
+                           amount AS revenue,
+                           1 AS order_count
+                    FROM service_payment_history
+                    WHERE is_revenue = 1
+                ) combined
+                GROUP BY payment_method
                 ORDER BY revenue DESC";
 
         return $this->fetchAll($sql);

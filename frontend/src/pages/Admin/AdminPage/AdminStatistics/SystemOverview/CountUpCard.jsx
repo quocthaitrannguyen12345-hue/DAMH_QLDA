@@ -1,6 +1,6 @@
 import { useCountUp } from "./useCountUp";
 
-export default function CountUpCard({ title, value, bg = "" }) {
+export default function CountUpCard({ title, value, subtitle = "", bg = "" }) {
   let numericValue = 0;
   let isCurrency = false;
 
@@ -34,6 +34,7 @@ export default function CountUpCard({ title, value, bg = "" }) {
     >
       <p className="text-sm opacity-90">{title}</p>
       <p className="text-2xl font-bold mt-1 break-words">{formatDisplay()}</p>
+      {subtitle && <p className="text-xs opacity-85 mt-1">{subtitle}</p>}
     </div>
   );
 }
