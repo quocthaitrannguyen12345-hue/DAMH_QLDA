@@ -30,22 +30,57 @@ class ClassScheduleModel {
         $this->conn->exec($query);
     }
 
-    public function getAll() {
+    /**
+     * Lấy danh sách lịch lớp.
+     * $includeHidden = false: chỉ lớp đang hiển thị (status = 'active') – dùng cho trang Lớp học của hội viên.
+     * $includeHidden = true : cả lớp đang ẩn (status = 'cancelled') – dùng cho trang quản trị (QW-53).
+     */
+    public function getAll($includeHidden = false) {
+        $whereSql = $includeHidden ? "" : "WHERE cs.status = 'active'";
         $query = "
             SELECT cs.id, cs.class_name, cs.room_id, r.name AS room_name,
+                   r.description AS room_description, r.avatar AS room_avatar,
                    cs.trainer_name, cs.day_of_week,
                    TIME_FORMAT(cs.start_time, '%H:%i') AS start_time,
                    TIME_FORMAT(cs.end_time, '%H:%i') AS end_time,
                    cs.status, cs.created_at
             FROM {$this->table} cs
             LEFT JOIN rooms r ON r.id = cs.room_id
-            WHERE cs.status = 'active'
+            {$whereSql}
             ORDER BY FIELD(cs.day_of_week, 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'),
                      cs.start_time ASC
         ";
         $stmt = $this->conn->prepare($query);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getById($id) {
+        $query = "
+            SELECT id, class_name, room_id, trainer_name, day_of_week,
+                   TIME_FORMAT(start_time, '%H:%i') AS start_time,
+                   TIME_FORMAT(end_time, '%H:%i') AS end_time,
+                   status
+            FROM {$this->table}
+            WHERE id = :id
+            LIMIT 1
+        ";
+        $stmt = $this->conn->prepare($query);
+        $stmt->bindValue(':id', (int)$id, PDO::PARAM_INT);
+        $stmt->execute();
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    /**
+     * Ẩn / hiện lớp (QW-53): 'active' = đang hiển thị, 'cancelled' = đang ẩn.
+     */
+    public function setStatus($id, $status) {
+        $query = "UPDATE {$this->table} SET status = :status WHERE id = :id";
+        $stmt = $this->conn->prepare($query);
+        $stmt->bindValue(':id', (int)$id, PDO::PARAM_INT);
+        $stmt->bindValue(':status', $status);
+        return $stmt->execute();
     }
 
     public function checkConflict($roomId, $trainerName, $dayOfWeek, $startTime, $endTime, $excludeId = null) {
@@ -132,6 +167,27 @@ class ClassScheduleModel {
         $stmt->bindValue(':end_time', $data['end_time']);
         $stmt->execute();
         return (int)$this->conn->lastInsertId();
+    }
+
+    /**
+     * Tạo nhiều buổi cùng lúc (mỗi thứ một dòng) trong một giao dịch:
+     * lỗi ở buổi nào thì không buổi nào được lưu.
+     */
+    public function createMany(array $data, array $days) {
+        $ids = [];
+        $this->conn->beginTransaction();
+        try {
+            foreach ($days as $day) {
+                $row = $data;
+                $row['day_of_week'] = $day;
+                $ids[] = $this->create($row);
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollBack();
+            throw $e;
+        }
+        return $ids;
     }
 
     public function update($id, array $data) {

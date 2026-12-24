@@ -5,70 +5,131 @@ import api from "../../../API/api";
 import Pagination2 from "../../../components/Pagination2";
 import Notification from "../../../components/Notification";
 
-const YOGA_CLASS_TEMPLATES = [
+// QW-53: danh sách lớp lấy từ CSDL (bảng class_schedules do admin xếp lịch).
+// Bảng dưới đây chỉ là gợi ý hình ảnh, cấp độ và mô tả ngắn cho các lớp quen thuộc;
+// tên lớp, HLV, thứ, giờ và phòng tập đều lấy từ CSDL.
+const CLASS_STYLE_PRESETS = [
   {
-    id: 1,
-    name: "Hatha Yoga",
+    keywords: ["hatha"],
     tagline: "Nền tảng vững, dáng dẻo dai",
-    trainer: "HLV Linh Nguyễn",
-    time: "06:00 – 07:00 • 60 phút",
-    schedule: "Thứ 2 - 4 - 6",
     level: "Cơ bản",
     image: "/images/about-page/about-intro-1.jpg",
-    defaultAddress: "Phòng Studio 1 - Tầng 2, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Thảm Yoga định tuyến cao cấp", quantity: 20 },
-      { item_id: 2, item_name: "Gạch tập Yoga (Yoga Block)", quantity: 40 },
-      { item_id: 3, item_name: "Dây kháng lực & Dây kéo giãn", quantity: 20 },
-    ],
   },
   {
-    id: 2,
-    name: "Vinyasa Yoga",
+    keywords: ["vinyasa"],
     tagline: "Kết nối chuyển động & hơi thở",
-    trainer: "HLV Minh Anh",
-    time: "18:00 – 19:00 • 60 phút",
-    schedule: "Thứ 3 - 5 - 7",
     level: "Trung cấp",
     image: "/images/about-page/mission-vision-1.jpg",
-    defaultAddress: "Phòng Studio 2 - Tầng 3, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Thảm Yoga chống trượt", quantity: 25 },
-      { item_id: 2, item_name: "Vòng tập Yoga (Yoga Wheel)", quantity: 15 },
-    ],
   },
   {
-    id: 3,
-    name: "Yoga bay",
+    keywords: ["bay", "aerial"],
     tagline: "Thử thách mới, năng lượng mới",
-    trainer: "HLV Thảo Trần",
-    time: "17:30 – 18:30 • 60 phút",
-    schedule: "Thứ 2 - 4 - 6",
     level: "Nâng cao",
     image: "/images/about-page/history-2.jpg",
-    defaultAddress: "Phòng Aerial Studio - Tầng 4, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Võng lụa Aerial Yoga tiêu chuẩn", quantity: 16 },
-      { item_id: 2, item_name: "Thảm lót an toàn dưới sàn", quantity: 16 },
-    ],
   },
   {
-    id: 4,
-    name: "Yin Yoga",
+    keywords: ["yin"],
     tagline: "Phục hồi sâu, thư giãn thân tâm",
-    trainer: "HLV Mai Phương",
-    time: "19:30 – 20:30 • 60 phút",
-    schedule: "Hàng ngày",
     level: "Mọi cấp độ",
     image: "/images/about-page/mission-vision-3.jpg",
-    defaultAddress: "Phòng Zen Studio - Tầng 2, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Gối ôm phục hồi (Yoga Bolster)", quantity: 20 },
-      { item_id: 2, item_name: "Chăn mỏng & Đệm thiền", quantity: 20 },
-      { item_id: 3, item_name: "Chuông xoay thư giãn trị liệu", quantity: 2 },
-    ],
   },
 ];
+
+const DEFAULT_CLASS_IMAGES = CLASS_STYLE_PRESETS.map((p) => p.image);
+
+const DAY_ORDER = [
+  "Thứ 2",
+  "Thứ 3",
+  "Thứ 4",
+  "Thứ 5",
+  "Thứ 6",
+  "Thứ 7",
+  "Chủ nhật",
+];
+
+// Bộ lọc lịch: lớp hiện ra nếu có ít nhất một buổi rơi vào các thứ của bộ lọc
+const SCHEDULE_FILTERS = [
+  { key: "all", label: "Tất cả lịch", days: null },
+  { key: "246", label: "Thứ 2 - 4 - 6", days: ["Thứ 2", "Thứ 4", "Thứ 6"] },
+  { key: "357", label: "Thứ 3 - 5 - 7", days: ["Thứ 3", "Thứ 5", "Thứ 7"] },
+  { key: "daily", label: "Hàng ngày", days: DAY_ORDER },
+];
+
+const findPreset = (className) => {
+  const name = (className || "").toLowerCase();
+  return CLASS_STYLE_PRESETS.find((p) =>
+    p.keywords.some((k) => name.includes(k)),
+  );
+};
+
+// ["Thứ 2", "Thứ 4", "Thứ 6"] -> "Thứ 2 - 4 - 6"; đủ 7 ngày -> "Hàng ngày"
+const formatDays = (days) => {
+  const sorted = [...new Set(days)].sort(
+    (x, y) => DAY_ORDER.indexOf(x) - DAY_ORDER.indexOf(y),
+  );
+  if (sorted.length === DAY_ORDER.length) return "Hàng ngày";
+  const weekdays = sorted
+    .filter((d) => d.startsWith("Thứ "))
+    .map((d) => d.replace("Thứ ", ""));
+  const parts = [];
+  if (weekdays.length) parts.push(`Thứ ${weekdays.join(" - ")}`);
+  if (sorted.includes("Chủ nhật")) parts.push("Chủ nhật");
+  return parts.join(" - ");
+};
+
+const durationMinutes = (start, end) => {
+  const toMin = (t) => {
+    const [h, m] = (t || "0:0").split(":").map(Number);
+    return h * 60 + m;
+  };
+  return Math.max(0, toMin(end) - toMin(start));
+};
+
+// Gộp các buổi cùng lớp, cùng phòng, cùng HLV, cùng khung giờ thành một thẻ lớp
+const buildClassesFromSchedules = (schedules, rooms) => {
+  const roomById = new Map(rooms.map((r) => [Number(r.id), r]));
+  const groups = new Map();
+
+  schedules.forEach((sc) => {
+    const key = [
+      (sc.class_name || "").trim().toLowerCase(),
+      sc.room_id,
+      (sc.trainer_name || "").trim().toLowerCase(),
+      sc.start_time,
+      sc.end_time,
+    ].join("|");
+    if (!groups.has(key)) groups.set(key, { first: sc, days: [] });
+    groups.get(key).days.push(sc.day_of_week);
+  });
+
+  return [...groups.values()].map(({ first, days }, idx) => {
+    const room = roomById.get(Number(first.room_id));
+    const preset = findPreset(first.class_name);
+    const roomName = first.room_name || room?.name || "";
+    return {
+      id: `class-${first.id}`,
+      roomId: Number(first.room_id),
+      name: first.class_name,
+      roomDbName: roomName
+        ? `${first.class_name} (${roomName})`
+        : first.class_name,
+      tagline: preset?.tagline || "Lớp Yoga cùng HLV THREEYOGA",
+      trainer: first.trainer_name,
+      time: `${first.start_time} – ${first.end_time} • ${durationMinutes(first.start_time, first.end_time)} phút`,
+      days,
+      schedule: formatDays(days),
+      level: preset?.level || "Mọi cấp độ",
+      image:
+        preset?.image || DEFAULT_CLASS_IMAGES[idx % DEFAULT_CLASS_IMAGES.length],
+      description:
+        room?.description ||
+        first.room_description ||
+        roomName ||
+        "THREEYOGA Center",
+      equipments: room?.equipments || [],
+    };
+  });
+};
 
 export default function ClassPage() {
   const user = useSelector((state) => state.auth.user);
@@ -76,6 +137,7 @@ export default function ClassPage() {
 
   const [classesList, setClassesList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [expandedId, setExpandedId] = useState(null);
   const [notification, setNotification] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -96,76 +158,43 @@ export default function ClassPage() {
 
   const itemsPerPage = 4;
 
-  // Fetch rooms from backend RoomController.php (like DACS UserRoom) and merge with THREEYOGA class metadata
+  // QW-53: lấy lịch lớp đang hiển thị (class_schedules) + thông tin phòng tập (rooms, dụng cụ)
   useEffect(() => {
-    const fetchClassesAndRooms = async () => {
-      try {
-        const token = localStorage.getItem("authToken") || "temp-token";
-        const response = await api.get("RoomController.php", {
+    const fetchClasses = async () => {
+      const token = localStorage.getItem("authToken") || "temp-token";
+      const [scheduleRes, roomRes] = await Promise.allSettled([
+        api.get("ClassScheduleController.php", {
           params: { action: "getAll" },
           headers: { Authorization: `Bearer ${token}` },
-        });
+        }),
+        api.get("RoomController.php", {
+          params: { action: "getAll" },
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ]);
 
-        const dbRooms = response.data?.success ? response.data.rooms || [] : [];
-
-        // Map DB rooms onto THREEYOGA classes so QR confirmation uses real DB room_id when available
-        const merged = YOGA_CLASS_TEMPLATES.map((tpl, idx) => {
-          const matchedRoom = dbRooms[idx] || null;
-          return {
-            id: matchedRoom ? Number(matchedRoom.id) : tpl.id,
-            name: tpl.name,
-            roomDbName: matchedRoom?.name ? `${tpl.name} (${matchedRoom.name})` : tpl.name,
-            tagline: tpl.tagline,
-            trainer: tpl.trainer,
-            time: tpl.time,
-            schedule: tpl.schedule,
-            level: tpl.level,
-            image: tpl.image,
-            description: matchedRoom?.description || tpl.defaultAddress,
-            equipments:
-              matchedRoom?.equipments && matchedRoom.equipments.length > 0
-                ? matchedRoom.equipments
-                : tpl.defaultEquipments,
-          };
-        });
-
-        // If DB has extra rooms beyond 4, append them as additional practice classes/rooms
-        if (dbRooms.length > YOGA_CLASS_TEMPLATES.length) {
-          dbRooms.slice(YOGA_CLASS_TEMPLATES.length).forEach((extraRoom, i) => {
-            merged.push({
-              id: Number(extraRoom.id),
-              name: extraRoom.name,
-              roomDbName: extraRoom.name,
-              tagline: "Không gian tập luyện & phục hồi chuẩn THREEYOGA",
-              trainer: "HLV Trực Phòng",
-              time: "06:00 – 21:00 • Tự do",
-              schedule: "Hàng ngày",
-              level: "Mọi cấp độ",
-              image:
-                YOGA_CLASS_TEMPLATES[i % YOGA_CLASS_TEMPLATES.length].image,
-              description: extraRoom.description || "Chi nhánh THREEYOGA TP.HCM",
-              equipments: extraRoom.equipments || [],
-            });
-          });
-        }
-
-        setClassesList(merged);
-      } catch {
-        // Fallback to templates if backend is offline
-        setClassesList(
-          YOGA_CLASS_TEMPLATES.map((tpl) => ({
-            ...tpl,
-            roomDbName: tpl.name,
-            description: tpl.defaultAddress,
-            equipments: tpl.defaultEquipments,
-          }))
-        );
-      } finally {
+      if (
+        scheduleRes.status !== "fulfilled" ||
+        !scheduleRes.value.data?.success
+      ) {
+        setLoadError("Không tải được danh sách lớp học. Vui lòng thử lại sau.");
+        setClassesList([]);
         setLoading(false);
+        return;
       }
+
+      const schedules = scheduleRes.value.data.schedules || [];
+      const rooms =
+        roomRes.status === "fulfilled" && roomRes.value.data?.success
+          ? roomRes.value.data.rooms || []
+          : [];
+
+      setLoadError("");
+      setClassesList(buildClassesFromSchedules(schedules, rooms));
+      setLoading(false);
     };
 
-    fetchClassesAndRooms();
+    fetchClasses();
   }, []);
 
   // Fetch user's active membership package
@@ -215,12 +244,12 @@ export default function ClassPage() {
       return;
     }
 
-    let code = generateMemberCode(cls.id);
+    let code = generateMemberCode(cls.roomId);
     try {
       const res = await api.post("ClassBookingController.php", {
         action: "register",
         userId: user.id,
-        roomId: cls.id,
+        roomId: cls.roomId,
         className: cls.roomDbName || cls.name,
         trainer: cls.trainer,
         schedule: cls.schedule,
@@ -268,8 +297,9 @@ export default function ClassPage() {
       // Fallback to localStorage only if backend is completely unreachable
     }
 
+    // id = mã phòng (room_id) để trang Lịch đã đặt (UserClass) hủy đăng ký và tạo QR đúng phòng
     const bookingRecord = {
-      id: cls.id,
+      id: cls.roomId,
       name: cls.name,
       roomDbName: cls.roomDbName,
       trainer: cls.trainer,
@@ -286,7 +316,7 @@ export default function ClassPage() {
       const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
       const updated = [
         bookingRecord,
-        ...existing.filter((item) => item.id !== cls.id),
+        ...existing.filter((item) => item.id !== cls.roomId),
       ];
       localStorage.setItem(storageKey, JSON.stringify(updated));
     } catch {
@@ -295,7 +325,7 @@ export default function ClassPage() {
 
     setConfirmationModal({
       open: true,
-      roomId: cls.id,
+      roomId: cls.roomId,
       roomName: cls.roomDbName,
       trainer: cls.trainer,
       time: cls.time,
@@ -332,9 +362,14 @@ export default function ClassPage() {
       (cls.trainer || "").toLowerCase().includes(keyword) ||
       (cls.description || "").toLowerCase().includes(keyword);
 
+    const filterDays = SCHEDULE_FILTERS.find(
+      (f) => f.key === selectedScheduleFilter,
+    )?.days;
     const matchSchedule =
-      selectedScheduleFilter === "all" ||
-      (cls.schedule || "").toLowerCase().includes(selectedScheduleFilter);
+      !filterDays ||
+      (selectedScheduleFilter === "daily"
+        ? DAY_ORDER.every((d) => (cls.days || []).includes(d))
+        : (cls.days || []).some((d) => filterDays.includes(d)));
 
     return matchKeyword && matchSchedule;
   });
@@ -500,12 +535,7 @@ export default function ClassPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap w-full md:w-auto">
-            {[
-              { key: "all", label: "Tất cả lịch" },
-              { key: "thứ 2", label: "Thứ 2 - 4 - 6" },
-              { key: "thứ 3", label: "Thứ 3 - 5 - 7" },
-              { key: "hàng ngày", label: "Hàng ngày" },
-            ].map((tab) => (
+            {SCHEDULE_FILTERS.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
@@ -526,6 +556,14 @@ export default function ClassPage() {
         {loading ? (
           <div className="py-16 text-center text-gray-500">
             Đang tải danh sách lớp học và phòng tập...
+          </div>
+        ) : loadError ? (
+          <div className="py-16 text-center bg-white rounded-3xl border border-rose-100 text-rose-500">
+            {loadError}
+          </div>
+        ) : classesList.length === 0 ? (
+          <div className="py-16 text-center bg-white rounded-3xl border border-gray-100 text-gray-500">
+            Hiện chưa có lớp học nào đang mở. Vui lòng quay lại sau.
           </div>
         ) : currentClasses.length === 0 ? (
           <div className="py-16 text-center bg-white rounded-3xl border border-gray-100 text-gray-500">
