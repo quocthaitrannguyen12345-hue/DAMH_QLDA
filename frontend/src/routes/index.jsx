@@ -87,6 +87,9 @@ import MemberConfirmationManagement from "../pages/Admin/MemberConfirmationManag
 //trang quản trị chatbot AI (QW-61)
 import ChatbotManagement from "../pages/Admin/ChatbotManagement";
 
+//trang quản lý huấn luyện viên (QW-55)
+import TrainerManagement from "../pages/Admin/TrainerManagement";
+
 const routes = [
     {
         path: "/",
@@ -286,6 +289,10 @@ const routes = [
             {
                 path: "ChatbotManagement",
                 element: ChatbotManagement,
+            },
+            {
+                path: "TrainerManagement",
+                element: TrainerManagement,
             },
 
         ],

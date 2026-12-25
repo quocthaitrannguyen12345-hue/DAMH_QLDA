@@ -10,6 +10,7 @@ const menuItems = [
 	{ key: "order", label: "Đơn hàng", short: "ĐH", href: "/admin/OrderManagement" },
 	{ key: "warehouse", label: "Kho", short: "KH", href: "/admin/WarehouseManagement" },
 	{ key: "room", label: "Phòng & Lịch", short: "PL", href: "/admin/RoomManagement" },
+	{ key: "trainer", label: "Huấn luyện viên", short: "HL", href: "/admin/TrainerManagement" },
 	{ key: "chatbot", label: "Chatbot AI", short: "AI", href: "/admin/ChatbotManagement" },
 ];
 
