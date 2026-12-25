@@ -18,7 +18,7 @@ const FEATURED_CLASSES = [
     trainer: "HLV Linh Nguyễn",
     time: "06:00 – 07:00 • 60 phút",
     schedule: "Thứ 2 - 4 - 6",
-    image: "/images/about-page/about-intro-1.jpg",
+    image: "/images/classes/hatha-yoga.webp",
     featured: false,
   },
   {
@@ -28,7 +28,7 @@ const FEATURED_CLASSES = [
     trainer: "HLV Minh Anh",
     time: "18:00 – 19:00 • 60 phút",
     schedule: "Thứ 3 - 5 - 7",
-    image: "/images/about-page/mission-vision-1.jpg",
+    image: "/images/classes/vinyasa-yoga.webp",
     featured: false,
   },
   {
@@ -38,7 +38,7 @@ const FEATURED_CLASSES = [
     trainer: "HLV Thảo Trần",
     time: "17:30 – 18:30 • 60 phút",
     schedule: "Thứ 2 - 4 - 6",
-    image: "/images/about-page/history-2.jpg",
+    image: "/images/classes/yoga-bay.webp",
     featured: true,
   },
   {
@@ -48,7 +48,7 @@ const FEATURED_CLASSES = [
     trainer: "HLV Mai Phương",
     time: "19:30 – 20:30 • 60 phút",
     schedule: "Hàng ngày",
-    image: "/images/about-page/mission-vision-3.jpg",
+    image: "/images/classes/yin-yoga.webp",
     featured: false,
   },
 ];

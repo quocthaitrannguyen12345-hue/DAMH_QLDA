@@ -13,25 +13,25 @@ const CLASS_STYLE_PRESETS = [
     keywords: ["hatha"],
     tagline: "Nền tảng vững, dáng dẻo dai",
     level: "Cơ bản",
-    image: "/images/about-page/about-intro-1.jpg",
+    image: "/images/classes/hatha-yoga.webp",
   },
   {
     keywords: ["vinyasa"],
     tagline: "Kết nối chuyển động & hơi thở",
     level: "Trung cấp",
-    image: "/images/about-page/mission-vision-1.jpg",
+    image: "/images/classes/vinyasa-yoga.webp",
   },
   {
     keywords: ["bay", "aerial"],
     tagline: "Thử thách mới, năng lượng mới",
     level: "Nâng cao",
-    image: "/images/about-page/history-2.jpg",
+    image: "/images/classes/yoga-bay.webp",
   },
   {
     keywords: ["yin"],
     tagline: "Phục hồi sâu, thư giãn thân tâm",
     level: "Mọi cấp độ",
-    image: "/images/about-page/mission-vision-3.jpg",
+    image: "/images/classes/yin-yoga.webp",
   },
 ];
 
