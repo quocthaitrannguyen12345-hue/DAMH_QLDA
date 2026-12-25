@@ -206,6 +206,25 @@ export default function RoomManagement() {
     });
   };
 
+  // QW-55: danh sách HLV (tài khoản role = teacher) cho ô chọn HLV
+  const [trainers, setTrainers] = useState([]);
+  useEffect(() => {
+    api
+      .get("UserController.php", {
+        params: { action: "getTrainers" },
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("authToken") || "temp-token"}`,
+        },
+      })
+      .then((res) => {
+        if (res.data?.success) setTrainers(res.data.trainers || []);
+      })
+      .catch(() => {
+        // Không tải được thì vẫn cho gõ tay tên HLV
+      });
+  }, []);
+  const trainerNames = trainers.map((t) => t.display_name);
+
   const fetchSchedules = async () => {
     try {
       const token = localStorage.getItem("authToken") || "temp-token";
@@ -759,19 +778,53 @@ export default function RoomManagement() {
                 <label className="block text-xs font-semibold text-gray-300 mb-1">
                   Huấn luyện viên *
                 </label>
-                <input
-                  type="text"
-                  placeholder="VD: HLV Linh Nguyễn"
-                  value={scheduleForm.trainerName}
-                  onChange={(e) =>
-                    setScheduleForm({
-                      ...scheduleForm,
-                      trainerName: e.target.value,
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
-                  required
-                />
+                {trainerNames.length > 0 ? (
+                  <select
+                    value={scheduleForm.trainerName}
+                    onChange={(e) =>
+                      setScheduleForm({
+                        ...scheduleForm,
+                        trainerName: e.target.value,
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                    required
+                  >
+                    <option value="">-- Chọn huấn luyện viên --</option>
+                    {trainerNames.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                    {/* Lịch cũ có HLV không còn trong danh sách: vẫn giữ tên để sửa */}
+                    {scheduleForm.trainerName &&
+                      !trainerNames.includes(scheduleForm.trainerName) && (
+                        <option value={scheduleForm.trainerName}>
+                          {scheduleForm.trainerName} (không còn là HLV)
+                        </option>
+                      )}
+                  </select>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      placeholder="VD: HLV Linh Nguyễn"
+                      value={scheduleForm.trainerName}
+                      onChange={(e) =>
+                        setScheduleForm({
+                          ...scheduleForm,
+                          trainerName: e.target.value,
+                        })
+                      }
+                      className="w-full px-3 py-2 border border-gray-600 rounded-lg bg-gray-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                      required
+                    />
+                    <p className="mt-1 text-[11px] text-gray-400">
+                      Chưa có HLV nào. Thêm HLV ở trang “Huấn luyện viên” để chọn
+                      từ danh sách.
+                    </p>
+                  </>
+                )}
               </div>
 
               <div>

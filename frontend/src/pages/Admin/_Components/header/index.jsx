@@ -15,6 +15,7 @@ const PAGE_TITLES = [
     { path: "/admin/OrderManagement", label: "Quản lý Đơn hàng" },
     { path: "/admin/WarehouseManagement", label: "Quản lý Kho" },
     { path: "/admin/RoomManagement", label: "Quản lý Phòng & Lịch lớp" },
+    { path: "/admin/TrainerManagement", label: "Quản lý Huấn luyện viên" },
     { path: "/admin/profile", label: "Hồ sơ Quản trị viên" },
     { path: "/admin/password", label: "Đổi mật khẩu" },
     { path: "/admin", label: "Tổng quan & Thống kê" },

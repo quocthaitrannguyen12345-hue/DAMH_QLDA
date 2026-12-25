@@ -8,6 +8,14 @@ import Pagination2 from "../../../components/Pagination2";
 import UserActivity from "./UserActivity";
 import UserService from "./UserService";
 
+// QW-55: 3 vai trò tài khoản
+const ROLE_LABELS = { user: "Hội viên", teacher: "HLV", admin: "Admin" };
+const ROLE_BADGE = {
+  user: "bg-blue-500/20 text-blue-400",
+  teacher: "bg-emerald-500/20 text-emerald-400",
+  admin: "bg-red-500/20 text-red-400",
+};
+
 export default function UserManagement() {
   const navigate = useNavigate();
   const currentUser = useSelector((state) => state.auth.user);
@@ -82,8 +90,8 @@ export default function UserManagement() {
     setCurrentPage(1);
   };
 
-  const handleRoleChange = async (userId, username, currentRole) => {
-    const newRole = currentRole === "admin" ? "user" : "admin";
+  const handleRoleChange = async (userId, username, currentRole, newRole) => {
+    if (!newRole || newRole === currentRole) return;
 
     try {
       const token = localStorage.getItem("authToken") || "temp-token";
@@ -104,7 +112,7 @@ export default function UserManagement() {
         ));
 
         setNotification({
-          message: `Đã ${newRole === "admin" ? "nâng" : "hạ"} ${username} thành công!`,
+          message: `Đã đổi vai trò của ${username} thành ${ROLE_LABELS[newRole] || newRole}`,
           type: "success",
         });
       } else {
@@ -244,11 +252,8 @@ export default function UserManagement() {
                         </td>
                         <td className="px-6 py-4 text-sm text-gray-300">{user.email}</td>
                         <td className="px-6 py-4 text-sm">
-                          <span className={`px-3 py-1 rounded-full text-xs font-semibold ${user.role === "admin"
-                            ? "bg-red-500/20 text-red-400"
-                            : "bg-blue-500/20 text-blue-400"
-                            }`}>
-                            {user.role === "admin" ? "Admin" : "User"}
+                          <span className={`px-3 py-1 rounded-full text-xs font-semibold ${ROLE_BADGE[user.role] || ROLE_BADGE.user}`}>
+                            {ROLE_LABELS[user.role] || user.role}
                           </span>
                         </td>
                         <td className="px-6 py-4 text-sm">
@@ -266,15 +271,18 @@ export default function UserManagement() {
                               >
                                 Chi tiết
                               </button>
-                              <button
-                                onClick={() => handleRoleChange(user.id, user.username, user.role)}
-                                className={`px-4 py-2 rounded-lg transition font-medium text-xs ${user.role === "admin"
-                                  ? "bg-red-600 hover:bg-red-700 text-white"
-                                  : "bg-blue-500 hover:bg-blue-600 text-white"
-                                  }`}
+                              <select
+                                value={user.role}
+                                onChange={(e) =>
+                                  handleRoleChange(user.id, user.username, user.role, e.target.value)
+                                }
+                                title="Đổi vai trò tài khoản"
+                                className="px-3 py-2 rounded-lg bg-gray-700 border border-gray-600 text-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
                               >
-                                {user.role === "admin" ? "Admin" : "User"}
-                              </button>
+                                <option value="user">Hội viên</option>
+                                <option value="teacher">HLV</option>
+                                <option value="admin">Admin</option>
+                              </select>
                             </div>
                           )}
                         </td>

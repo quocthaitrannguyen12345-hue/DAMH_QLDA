@@ -45,6 +45,13 @@ class UserController {
                 return $this->getAllUsers();
             case 'updateRole':
                 return $this->updateRole();
+            // QW-55: quản lý huấn luyện viên (tài khoản role = teacher)
+            case 'getTrainers':
+                return $this->getTrainers();
+            case 'createTrainer':
+                return $this->createTrainer();
+            case 'updateTrainer':
+                return $this->updateTrainer();
             default:
                 sendJsonResponse(['success' => false, 'message' => 'Action not found'], 404);
         }
@@ -110,7 +117,7 @@ class UserController {
         }
 
         // Lấy danh sách tất cả users (không bao gồm password)
-        $query = "SELECT id, username, email, avatar, address, phone, role, created_at FROM accounts ORDER BY created_at DESC";
+        $query = "SELECT id, username, full_name, email, avatar, address, phone, role, created_at FROM accounts ORDER BY created_at DESC";
         $stmt = $this->conn->prepare($query);
         
         try {
@@ -424,7 +431,8 @@ class UserController {
         }
 
         // Validate role value
-        if (!in_array($newRole, ['admin', 'user'])) {
+        // QW-55: thêm vai trò huấn luyện viên (teacher)
+        if (!in_array($newRole, ['admin', 'user', 'teacher'], true)) {
             sendJsonResponse(['success' => false, 'message' => 'Invalid role value'], 400);
         }
 
@@ -462,6 +470,167 @@ class UserController {
                 'success' => false,
                 'message' => 'Error updating role: ' . $e->getMessage()
             ], 500);
+        }
+    }
+
+    /**
+     * ==============================================
+     * QW-55: QUẢN LÝ HUẤN LUYỆN VIÊN
+     * HLV là tài khoản trong bảng accounts có role = 'teacher' (theo thiết kế ERD đã chốt 13/12).
+     * "Ẩn" HLV = đổi role về 'user' bằng action updateRole (không xóa tài khoản, lịch lớp cũ giữ tên HLV).
+     * ==============================================
+     */
+
+    // Danh sách HLV đang hoạt động (dùng cho trang Quản lý HLV và ô chọn HLV khi xếp lịch)
+    private function getTrainers() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        // Có email, số điện thoại của HLV nên yêu cầu header Authorization như các API quản trị khác
+        $authHeader = $this->extractBearerTokenHeader();
+        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
+            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+
+        $query = "SELECT id, username, full_name, email, phone, avatar, created_at
+                  FROM accounts WHERE role = 'teacher'
+                  ORDER BY COALESCE(full_name, username) ASC";
+        $stmt = $this->conn->prepare($query);
+        $stmt->execute();
+        $trainers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($trainers as &$t) {
+            // Tên hiển thị dùng khi xếp lịch lớp (cột class_schedules.trainer_name)
+            $t['display_name'] = ($t['full_name'] !== null && trim($t['full_name']) !== '') ? $t['full_name'] : $t['username'];
+            $t['avatarUrl'] = $t['avatar'] ? '/uploads/avatars/' . $t['avatar'] : '/images/error/user.png';
+        }
+        unset($t);
+
+        sendJsonResponse(['success' => true, 'trainers' => $trainers], 200);
+    }
+
+    // Admin tạo tài khoản HLV mới (role = teacher)
+    private function createTrainer() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        $authHeader = $this->extractBearerTokenHeader();
+        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
+            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+
+        $input = getJsonInput();
+        $fullName = mb_substr(trim((string)($input['fullName'] ?? '')), 0, 150);
+        $username = mb_substr(trim((string)($input['username'] ?? '')), 0, 50);
+        $email = trim((string)($input['email'] ?? ''));
+        $phone = mb_substr(trim((string)($input['phone'] ?? '')), 0, 20);
+        $password = trim((string)($input['password'] ?? ''));
+
+        if ($fullName === '' || $username === '' || $email === '' || $password === '') {
+            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập họ tên, tên đăng nhập, email và mật khẩu ban đầu'], 400);
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            sendJsonResponse(['success' => false, 'message' => 'Địa chỉ Email không hợp lệ'], 400);
+        }
+        if (strlen($password) < 6) {
+            sendJsonResponse(['success' => false, 'message' => 'Mật khẩu ban đầu phải có ít nhất 6 ký tự'], 400);
+        }
+        if ($this->userModel->findByEmail($email)) {
+            sendJsonResponse(['success' => false, 'message' => 'Email này đã được đăng ký'], 400);
+        }
+        if ($this->userModel->findByUsername($username)) {
+            sendJsonResponse(['success' => false, 'message' => 'Tên đăng nhập đã tồn tại'], 400);
+        }
+
+        $query = "INSERT INTO accounts (username, full_name, email, password, phone, role, profile_completed)
+                  VALUES (:username, :full_name, :email, :password, :phone, 'teacher', 1)";
+        $stmt = $this->conn->prepare($query);
+        try {
+            $stmt->execute([
+                ':username' => $username,
+                ':full_name' => $fullName,
+                ':email' => $email,
+                ':password' => password_hash($password, PASSWORD_DEFAULT),
+                ':phone' => $phone !== '' ? $phone : null,
+            ]);
+            sendJsonResponse([
+                'success' => true,
+                'message' => 'Đã tạo tài khoản HLV ' . $fullName,
+                'trainerId' => (int)$this->conn->lastInsertId(),
+            ], 201);
+        } catch (PDOException $e) {
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi tạo HLV: ' . $e->getMessage()], 500);
+        }
+    }
+
+    // Admin sửa thông tin HLV: họ tên, email, số điện thoại
+    private function updateTrainer() {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
+        }
+
+        $authHeader = $this->extractBearerTokenHeader();
+        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
+            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
+        }
+
+        $input = getJsonInput();
+        $id = isset($input['id']) ? (int)$input['id'] : 0;
+        $fullName = mb_substr(trim((string)($input['fullName'] ?? '')), 0, 150);
+        $email = trim((string)($input['email'] ?? ''));
+        $phone = mb_substr(trim((string)($input['phone'] ?? '')), 0, 20);
+
+        if ($id <= 0 || $fullName === '' || $email === '') {
+            sendJsonResponse(['success' => false, 'message' => 'Vui lòng nhập họ tên và email'], 400);
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            sendJsonResponse(['success' => false, 'message' => 'Địa chỉ Email không hợp lệ'], 400);
+        }
+
+        $trainer = $this->userModel->getUserById($id);
+        if (!$trainer || $trainer['role'] !== 'teacher') {
+            sendJsonResponse(['success' => false, 'message' => 'Không tìm thấy huấn luyện viên'], 404);
+        }
+        $sameEmail = $this->userModel->findByEmail($email);
+        if ($sameEmail && (int)$sameEmail['id'] !== $id) {
+            sendJsonResponse(['success' => false, 'message' => 'Email này đã được tài khoản khác sử dụng'], 400);
+        }
+
+        $oldName = ($trainer['full_name'] !== null && trim($trainer['full_name']) !== '') ? $trainer['full_name'] : $trainer['username'];
+
+        $query = "UPDATE accounts SET full_name = :full_name, email = :email, phone = :phone WHERE id = :id AND role = 'teacher'";
+        $stmt = $this->conn->prepare($query);
+        try {
+            $this->conn->beginTransaction();
+            $stmt->execute([
+                ':full_name' => $fullName,
+                ':email' => $email,
+                ':phone' => $phone !== '' ? $phone : null,
+                ':id' => $id,
+            ]);
+            // Đổi tên HLV thì cập nhật luôn tên trong lịch lớp đã xếp (class_schedules lưu tên dạng chữ)
+            $renamed = 0;
+            if (mb_strtolower(trim($oldName)) !== mb_strtolower(trim($fullName))) {
+                $sync = $this->conn->prepare(
+                    "UPDATE class_schedules SET trainer_name = :new_name
+                     WHERE LOWER(TRIM(trainer_name)) = LOWER(TRIM(:old_name))"
+                );
+                $sync->execute([':new_name' => $fullName, ':old_name' => $oldName]);
+                $renamed = $sync->rowCount();
+            }
+            $this->conn->commit();
+            $message = 'Đã cập nhật thông tin HLV ' . $fullName;
+            if ($renamed > 0) {
+                $message .= ' (đổi tên trong ' . $renamed . ' buổi đã xếp lịch)';
+            }
+            sendJsonResponse(['success' => true, 'message' => $message], 200);
+        } catch (PDOException $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            sendJsonResponse(['success' => false, 'message' => 'Lỗi khi cập nhật HLV: ' . $e->getMessage()], 500);
         }
     }
 
