@@ -3,67 +3,13 @@ import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import api from "../../../../API/api";
 import Notification from "../../../../components/Notification";
-
-const DEFAULT_CLASSES = [
-  {
-    id: 1,
-    name: "Hatha Yoga",
-    tagline: "Nền tảng vững, dáng dẻo dai",
-    trainer: "HLV Linh Nguyễn",
-    time: "06:00 – 07:00 • 60 phút",
-    schedule: "Thứ 2 - 4 - 6",
-    image: "/images/classes/hatha-yoga.webp",
-    defaultAddress: "Phòng Studio 1 - Tầng 2, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Thảm Yoga định tuyến cao cấp", quantity: 20 },
-      { item_id: 2, item_name: "Gạch tập Yoga (Yoga Block)", quantity: 40 },
-    ],
-  },
-  {
-    id: 2,
-    name: "Vinyasa Yoga",
-    tagline: "Kết nối chuyển động & hơi thở",
-    trainer: "HLV Minh Anh",
-    time: "18:00 – 19:00 • 60 phút",
-    schedule: "Thứ 3 - 5 - 7",
-    image: "/images/classes/vinyasa-yoga.webp",
-    defaultAddress: "Phòng Studio 2 - Tầng 3, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Thảm Yoga chống trượt", quantity: 25 },
-      { item_id: 2, item_name: "Vòng tập Yoga (Yoga Wheel)", quantity: 15 },
-    ],
-  },
-  {
-    id: 3,
-    name: "Yoga bay",
-    tagline: "Thử thách mới, năng lượng mới",
-    trainer: "HLV Thảo Trần",
-    time: "17:30 – 18:30 • 60 phút",
-    schedule: "Thứ 2 - 4 - 6",
-    image: "/images/classes/yoga-bay.webp",
-    defaultAddress: "Phòng Aerial Studio - Tầng 4, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Võng lụa Aerial Yoga tiêu chuẩn", quantity: 16 },
-    ],
-  },
-  {
-    id: 4,
-    name: "Yin Yoga",
-    tagline: "Phục hồi sâu, thư giãn thân tâm",
-    trainer: "HLV Mai Phương",
-    time: "19:30 – 20:30 • 60 phút",
-    schedule: "Hàng ngày",
-    image: "/images/classes/yin-yoga.webp",
-    defaultAddress: "Phòng Zen Studio - Tầng 2, THREEYOGA Center",
-    defaultEquipments: [
-      { item_id: 1, item_name: "Gối ôm phục hồi (Yoga Bolster)", quantity: 20 },
-    ],
-  },
-];
+import { fetchClassesFromDb } from "../../../../utils/classSchedules";
 
 export default function UserClass() {
   const user = useSelector((state) => state.auth.user);
   const [classesList, setClassesList] = useState([]);
+  const [classesLoading, setClassesLoading] = useState(true);
+  const [classesError, setClassesError] = useState("");
   const [expandedId, setExpandedId] = useState(null);
   const [notification, setNotification] = useState(null);
   const [confirmationModal, setConfirmationModal] = useState({
@@ -86,42 +32,14 @@ export default function UserClass() {
     return [];
   });
 
+  // QW-94: danh sách lớp lấy từ CSDL (lịch admin xếp ở trang Phòng & Lịch), giống trang Lớp học.
+  // Lớp bị ẩn không hiện ở đây; đổi tên HLV hay đổi lịch thì trang này cập nhật theo.
   useEffect(() => {
-    const fetchRooms = async () => {
-      try {
-        const token = localStorage.getItem("authToken") || "temp-token";
-        const response = await api.get("RoomController.php", {
-          params: { action: "getAll" },
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const dbRooms = response.data?.success ? response.data.rooms || [] : [];
-
-        const merged = DEFAULT_CLASSES.map((tpl, idx) => {
-          const matched = dbRooms[idx] || null;
-          return {
-            ...tpl,
-            id: matched ? Number(matched.id) : tpl.id,
-            roomDbName: matched?.name ? `${tpl.name} (${matched.name})` : tpl.name,
-            description: matched?.description || tpl.defaultAddress,
-            equipments:
-              matched?.equipments && matched.equipments.length > 0
-                ? matched.equipments
-                : tpl.defaultEquipments,
-          };
-        });
-        setClassesList(merged);
-      } catch {
-        setClassesList(
-          DEFAULT_CLASSES.map((tpl) => ({
-            ...tpl,
-            roomDbName: tpl.name,
-            description: tpl.defaultAddress,
-            equipments: tpl.defaultEquipments,
-          }))
-        );
-      }
-    };
-    fetchRooms();
+    fetchClassesFromDb(api).then(({ classes, error }) => {
+      setClassesError(error);
+      setClassesList(classes);
+      setClassesLoading(false);
+    });
   }, []);
 
   useEffect(() => {
@@ -184,13 +102,13 @@ export default function UserClass() {
   };
 
   const handleRegisterClass = async (cls) => {
-    let code = generateMemberCode(cls.id);
+    let code = generateMemberCode(cls.roomId);
     if (user?.id) {
       try {
         const res = await api.post("ClassBookingController.php", {
           action: "register",
           userId: user.id,
-          roomId: cls.id,
+          roomId: cls.roomId,
           className: cls.roomDbName || cls.name,
           trainer: cls.trainer,
           schedule: cls.schedule,
@@ -235,7 +153,7 @@ export default function UserClass() {
     }
 
     const record = {
-      id: cls.id,
+      id: cls.roomId,
       name: cls.name,
       roomDbName: cls.roomDbName,
       trainer: cls.trainer,
@@ -244,12 +162,12 @@ export default function UserClass() {
       code,
     };
 
-    const next = [record, ...bookedClasses.filter((b) => b.id !== cls.id)];
+    const next = [record, ...bookedClasses.filter((b) => b.id !== cls.roomId)];
     saveBookings(next);
 
     setConfirmationModal({
       open: true,
-      roomId: cls.id,
+      roomId: cls.roomId,
       roomName: cls.roomDbName,
       code,
     });
@@ -502,6 +420,18 @@ export default function UserClass() {
         <h3 className="text-xl font-black text-gray-900 uppercase mb-6">
           DANH SÁCH LỚP HỌC YOGA
         </h3>
+
+        {classesLoading && (
+          <p className="text-sm text-gray-500 py-6 text-center">Đang tải danh sách lớp...</p>
+        )}
+        {!classesLoading && classesError && (
+          <p className="text-sm text-red-600 py-6 text-center">{classesError}</p>
+        )}
+        {!classesLoading && !classesError && classesList.length === 0 && (
+          <p className="text-sm text-gray-500 py-6 text-center">
+            Hiện chưa có lớp nào đang mở. Vui lòng quay lại sau!
+          </p>
+        )}
 
         <div className="space-y-4">
           {classesList.map((cls) => (

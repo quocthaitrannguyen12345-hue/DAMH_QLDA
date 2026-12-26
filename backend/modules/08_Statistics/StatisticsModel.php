@@ -50,6 +50,24 @@ class StatisticsModel {
         $activeMembers = $this->fetchOne("SELECT COUNT(*) AS count FROM user_services WHERE status = 'active'")['count'] ?? 0;
         $serviceTxCount = (int)($this->fetchOne("SELECT COUNT(*) AS count FROM service_payment_history WHERE is_revenue = 1")['count'] ?? 0);
 
+        // QW-94: lớp đang mở (gộp các buổi cùng tên lớp, phòng, HLV, khung giờ như trang Lớp học),
+        // số buổi trong tuần và số HLV (tài khoản role = 'teacher')
+        $activeClasses = 0;
+        $activeSessions = 0;
+        try {
+            $classRow = $this->fetchOne(
+                "SELECT COUNT(*) AS sessions,
+                        COUNT(DISTINCT LOWER(TRIM(class_name)), room_id, LOWER(TRIM(trainer_name)), start_time, end_time) AS classes
+                 FROM class_schedules
+                 WHERE status = 'active'"
+            );
+            $activeClasses = (int)($classRow['classes'] ?? 0);
+            $activeSessions = (int)($classRow['sessions'] ?? 0);
+        } catch (\Throwable $e) {
+            // Bảng class_schedules chưa được tạo thì để 0
+        }
+        $totalTrainers = (int)($this->fetchOne("SELECT COUNT(*) AS count FROM accounts WHERE role = 'teacher'")['count'] ?? 0);
+
         return [
             'totalUsers' => (int)$totalUsers,
             'totalOrders' => (int)$totalOrders,
@@ -59,6 +77,9 @@ class StatisticsModel {
             'totalRooms' => (int)$totalRooms,
             'activeMembers' => (int)$activeMembers,
             'serviceTransactionCount' => $serviceTxCount,
+            'activeClasses' => $activeClasses,
+            'activeSessions' => $activeSessions,
+            'totalTrainers' => $totalTrainers,
         ];
     }
 
