@@ -145,6 +145,7 @@ export default function ClassPage() {
   const [selectedScheduleFilter, setSelectedScheduleFilter] = useState("all");
   const [activeService, setActiveService] = useState(null);
   const [latestService, setLatestService] = useState(null);
+  const [myBookingsCount, setMyBookingsCount] = useState(0);
 
   const [confirmationModal, setConfirmationModal] = useState({
     open: false,
@@ -221,6 +222,17 @@ export default function ClassPage() {
         setActiveService(null);
         setLatestService(null);
       });
+
+    api
+      .get("ClassBookingController.php", {
+        params: { action: "getMyBookings", userId: user.id },
+      })
+      .then((res) => {
+        if (res.data?.success && Array.isArray(res.data.bookings)) {
+          setMyBookingsCount(res.data.bookings.length);
+        }
+      })
+      .catch(() => setMyBookingsCount(0));
   }, [user?.id]);
 
   const toggleExpand = (id) => {
@@ -277,6 +289,7 @@ export default function ClassPage() {
           type: "info",
         });
       } else if (res.data?.success) {
+        setMyBookingsCount((prev) => prev + 1);
         setNotification({
           message:
             res.data.message ||
@@ -496,7 +509,11 @@ export default function ClassPage() {
                 Hội viên: <strong className="text-white">{user.username}</strong>
               </span>
               <span>•</span>
-              {activeService ? (
+              {user.role === "admin" || user.role === "teacher" ? (
+                <span className="text-sky-300 font-bold">
+                  ✓ Tài khoản Quản trị / HLV — Toàn quyền đăng ký lớp học
+                </span>
+              ) : activeService ? (
                 <span className="text-emerald-300 font-bold">
                   ✓ Đang kích hoạt gói {activeService.package_name} (Hạn: {activeService.end_date})
                 </span>
@@ -507,12 +524,16 @@ export default function ClassPage() {
                 >
                   ⚠️ Gói {latestService.package_name} đã hết hạn ({latestService.end_date}) — Gia hạn ngay để đặt lớp →
                 </Link>
+              ) : myBookingsCount === 0 ? (
+                <span className="text-emerald-300 font-bold">
+                  🎁 Bạn có 1 buổi học thử miễn phí — Chọn lớp để trải nghiệm ngay!
+                </span>
               ) : (
                 <Link
                   to="/service"
                   className="text-[#F59E0B] font-bold hover:underline"
                 >
-                  Chưa có gói hội viên — Đăng ký gói ngay →
+                  Đã dùng 1 buổi học thử — Đăng ký gói hội viên để đặt thêm lớp →
                 </Link>
               )}
             </div>

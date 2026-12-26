@@ -59,6 +59,18 @@ class ClassBookingModel {
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function countRegisteredByUser($userId) {
+        $query = "
+            SELECT COUNT(*)
+            FROM {$this->table}
+            WHERE user_id = :user_id AND status = 'registered'
+        ";
+        $stmt = $this->conn->prepare($query);
+        $stmt->bindValue(':user_id', (int)$userId, PDO::PARAM_INT);
+        $stmt->execute();
+        return (int)$stmt->fetchColumn();
+    }
+
     public function createBooking(array $data) {
         $query = "
             INSERT INTO {$this->table} (user_id, room_id, class_name, trainer, schedule, time_slot, booking_code, status)
