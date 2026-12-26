@@ -91,7 +91,12 @@ export default function LoginPage() {
       });
 
       const loggedUser = result.payload.user;
-      const redirectPath = loggedUser.role === "admin" ? "/admin" : "/";
+      const redirectPath =
+        loggedUser.role === "admin"
+          ? "/admin"
+          : loggedUser.role === "teacher"
+            ? "/teacher"
+            : "/";
 
       setTimeout(() => {
         navigate(redirectPath);
