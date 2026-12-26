@@ -19,6 +19,7 @@ const MODULE_ROUTE_MAP = {
   "ClassScheduleController.php": "06_Class_Room_QR/ClassScheduleController.php",
   "MemberConfirmationController.php":
     "06_Class_Room_QR/MemberConfirmationController.php",
+  "TeacherPortalController.php": "06_Class_Room_QR/TeacherPortalController.php",
   "RoomController.php": "06_Class_Room_QR/RoomController.php",
   "WarehouseController.php": "07_Warehouse/WarehouseController.php",
   "StatisticsController.php": "08_Statistics/StatisticsController.php",

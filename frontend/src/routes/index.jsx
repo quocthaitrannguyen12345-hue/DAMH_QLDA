@@ -42,6 +42,9 @@ import UserClass from "../pages/Home/UserPage/UserClass";
 //trang AI người dùng
 import UserAI from "../pages/Home/UserPage/UserAI";
 
+//trang Cổng Huấn luyện viên (role = teacher / admin)
+import TeacherPage from "../pages/Home/TeacherPage";
+
 //trang quản lý
 import Admin from "../pages/Admin";
 import AdminPage from "../pages/Admin/AdminPage";
@@ -142,6 +145,10 @@ const routes = [
             {
                 path: "ai-coach",
                 element: ProtectedUserRouteWrapper(UserAI),
+            },
+            {
+                path: "teacher",
+                element: ProtectedTeacherRouteWrapper(TeacherPage),
             },
             {
                 path: "user",
@@ -345,6 +352,27 @@ function ProtectedUserRouteWrapper(Component) {
             <ProtectedUserRoute>
                 <Component />
             </ProtectedUserRoute>
+        );
+    };
+}
+
+// Chặn vào Cổng Huấn luyện viên nếu không phải role teacher hoặc admin
+function TeacherRoute({ children }) {
+    const user = JSON.parse(localStorage.getItem("user"));
+    if (!user) {
+        return <Navigate to="/login" replace />;
+    }
+    if (user.role !== "teacher" && user.role !== "admin") {
+        return <Navigate to="/" replace />;
+    }
+    return children;
+}
+function ProtectedTeacherRouteWrapper(Component) {
+    return function ProtectedTeacher() {
+        return (
+            <TeacherRoute>
+                <Component />
+            </TeacherRoute>
         );
     };
 }

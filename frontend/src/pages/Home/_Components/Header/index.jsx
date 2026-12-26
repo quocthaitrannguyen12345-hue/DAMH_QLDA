@@ -47,10 +47,18 @@ const Header = () => {
     };
 
     const userImageSrc = getAvatarUrl();
-    const profilePath = user?.role === "admin" ? "/admin" : "/user";
-    const isProfileRouteActive = user?.role === "admin"
-        ? location.pathname.startsWith("/admin")
-        : location.pathname.startsWith("/user");
+    const profilePath =
+        user?.role === "admin"
+            ? "/admin"
+            : user?.role === "teacher"
+              ? "/teacher"
+              : "/user";
+    const isProfileRouteActive =
+        user?.role === "admin"
+            ? location.pathname.startsWith("/admin")
+            : user?.role === "teacher"
+              ? location.pathname.startsWith("/teacher")
+              : location.pathname.startsWith("/user");
 
     // Chỉ hiện mục AI Huấn luyện viên khi đã đăng ký / đăng nhập tài khoản (ẩn hoàn toàn với khách vãng lai)
     const navItems = user
@@ -113,6 +121,15 @@ const Header = () => {
                                     title="Quay lại giao diện Quản trị Admin"
                                 >
                                     ⚙ Quản trị
+                                </NavLink>
+                            )}
+                            {user.role === "teacher" && (
+                                <NavLink
+                                    to="/teacher"
+                                    className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-emerald-500/25 hover:bg-emerald-600 text-emerald-200 hover:text-white border border-emerald-400/40 transition-all duration-200 whitespace-nowrap"
+                                    title="Mở Cổng Huấn luyện viên (Lịch dạy & Điểm danh)"
+                                >
+                                    🧘 Cổng HLV
                                 </NavLink>
                             )}
                             <NavLink
