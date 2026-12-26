@@ -69,24 +69,7 @@ class ClassBookingController {
             sendJsonResponse(['success' => false, 'message' => 'Thông tin đăng ký lớp không hợp lệ'], 400);
         }
 
-        // QW-52: Kiểm tra gói tập còn hạn trước khi cho phép đăng ký buổi học
-        $activeService = $this->serviceModel->getUserService($userId);
-        if (!$activeService) {
-            $latestService = $this->serviceModel->getLatestUserService($userId);
-            if ($latestService && $latestService['status'] === 'expired') {
-                sendJsonResponse([
-                    'success' => false,
-                    'code' => 'PACKAGE_EXPIRED',
-                    'message' => "Gói tập {$latestService['package_name']} của bạn đã hết hạn ngày {$latestService['end_date']}. Vui lòng gia hạn gói tập để đăng ký buổi học!",
-                ], 403);
-            }
-            sendJsonResponse([
-                'success' => false,
-                'code' => 'NO_ACTIVE_PACKAGE',
-                'message' => 'Bạn chưa có gói hội viên đang hoạt động. Vui lòng đăng ký gói tập trước khi đặt buổi học!',
-            ], 403);
-        }
-
+        // Kiểm tra trùng lớp đã đăng ký trước (trả về mã QR cũ nếu đã đăng ký lớp này)
         $existing = $this->model->findActiveBooking($userId, $roomId);
         if ($existing) {
             sendJsonResponse([
@@ -96,6 +79,37 @@ class ClassBookingController {
                 'bookingId' => (int)$existing['id'],
                 'bookingCode' => $existing['booking_code'],
             ], 200);
+        }
+
+        // QW-52 + Học thử miễn phí:
+        // - Admin / Teacher không bị chặn khi kiểm thử đăng ký lớp.
+        // - Hội viên đã có gói nhưng hết hạn (status = 'expired') -> CHẶN theo đúng yêu cầu QW-52.
+        // - Khách mới chưa từng mua gói -> tặng 1 buổi học thử miễn phí; từ buổi thứ 2 yêu cầu mua gói.
+        $account = $this->userModel->getUserById($userId);
+        $userRole = strtolower((string)($account['role'] ?? 'user'));
+        $isStaffOrAdmin = in_array($userRole, ['admin', 'teacher'], true);
+        $isTrialBooking = false;
+
+        $activeService = $this->serviceModel->getUserService($userId);
+        if (!$activeService && !$isStaffOrAdmin) {
+            $latestService = $this->serviceModel->getLatestUserService($userId);
+            if ($latestService && $latestService['status'] === 'expired') {
+                sendJsonResponse([
+                    'success' => false,
+                    'code' => 'PACKAGE_EXPIRED',
+                    'message' => "Gói tập {$latestService['package_name']} của bạn đã hết hạn ngày {$latestService['end_date']}. Vui lòng gia hạn gói tập để đăng ký buổi học!",
+                ], 403);
+            }
+
+            $registeredCount = $this->model->countRegisteredByUser($userId);
+            if ($registeredCount >= 1) {
+                sendJsonResponse([
+                    'success' => false,
+                    'code' => 'TRIAL_LIMIT_REACHED',
+                    'message' => 'Bạn đã sử dụng hết 1 buổi học thử miễn phí. Vui lòng đăng ký gói hội viên để tiếp tục đặt thêm lớp học!',
+                ], 403);
+            }
+            $isTrialBooking = true;
         }
 
         $id = $this->model->createBooking([
@@ -116,11 +130,20 @@ class ClassBookingController {
             'booking_code' => $bookingCode,
         ]);
 
+        if ($isTrialBooking) {
+            $successMsg = $emailSent
+                ? '🎁 Đăng ký buổi học thử miễn phí thành công! Đã gửi email xác nhận tới hộp thư của bạn.'
+                : '🎁 Đăng ký buổi học thử miễn phí thành công!';
+        } else {
+            $successMsg = $emailSent
+                ? 'Đăng ký buổi học thành công! Đã gửi email xác nhận tới hộp thư của bạn.'
+                : 'Đăng ký buổi học thành công';
+        }
+
         sendJsonResponse([
             'success' => true,
-            'message' => $emailSent
-                ? 'Đăng ký buổi học thành công! Đã gửi email xác nhận tới hộp thư của bạn.'
-                : 'Đăng ký buổi học thành công',
+            'message' => $successMsg,
+            'isTrial' => $isTrialBooking,
             'bookingId' => $id,
             'bookingCode' => $bookingCode,
             'emailSent' => $emailSent,
