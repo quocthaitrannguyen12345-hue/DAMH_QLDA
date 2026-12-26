@@ -1,6 +1,6 @@
 import { useCountUp } from "./useCountUp";
 
-export default function CountUpCard({ title, value, subtitle = "", bg = "" }) {
+export default function CountUpCard({ title, value, subtitle = "", bg = "", className = "" }) {
   let numericValue = 0;
   let isCurrency = false;
 
@@ -30,7 +30,7 @@ export default function CountUpCard({ title, value, subtitle = "", bg = "" }) {
 
   return (
     <div
-      className={`bg-gradient-to-br ${bg} rounded-2xl p-5 text-white shadow-lg hover:shadow-xl transition`}
+      className={`bg-gradient-to-br ${bg} rounded-2xl p-5 text-white shadow-lg hover:shadow-xl transition ${className}`}
     >
       <p className="text-sm opacity-90">{title}</p>
       <p className="text-2xl font-bold mt-1 break-words">{formatDisplay()}</p>

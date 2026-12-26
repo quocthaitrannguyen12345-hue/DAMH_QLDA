@@ -42,6 +42,7 @@ export default function SystemOverview({ systemOverview }) {
         value: formatCurrency(systemOverview?.totalRevenue || 0),
         subtitle: `Gói tập: ${formatCurrency(systemOverview?.serviceRevenue || 0)} • Đơn hàng: ${formatCurrency(systemOverview?.orderRevenue || 0)}`,
         bg: "from-amber-500 to-amber-700",
+        className: "xl:col-span-2",
       },
       {
         title: "Số phòng tập",
@@ -54,6 +55,19 @@ export default function SystemOverview({ systemOverview }) {
         subtitle: `${systemOverview?.serviceTransactionCount || 0} giao dịch gói tập`,
         bg: "from-rose-500 to-rose-700",
       },
+      // QW-94: số liệu lớp học và huấn luyện viên
+      {
+        title: "Lớp đang mở",
+        value: systemOverview?.activeClasses || 0,
+        subtitle: `${systemOverview?.activeSessions || 0} buổi học mỗi tuần`,
+        bg: "from-cyan-500 to-cyan-700",
+      },
+      {
+        title: "Huấn luyện viên",
+        value: systemOverview?.totalTrainers || 0,
+        subtitle: "Tài khoản HLV đang hoạt động",
+        bg: "from-fuchsia-500 to-fuchsia-700",
+      },
     ],
     [systemOverview]
   );
@@ -61,7 +75,7 @@ export default function SystemOverview({ systemOverview }) {
   return (
     <section className="mb-10">
       <SectionTitle index="1" title="Tổng Quan Hệ Thống" subtitle="Chỉ số kinh doanh & vận hành thực tế của THREEYOGA" />
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {overviewCards.map((card) => (
           <CountUpCard
             key={card.title}
@@ -69,6 +83,7 @@ export default function SystemOverview({ systemOverview }) {
             value={card.value}
             subtitle={card.subtitle}
             bg={card.bg}
+            className={card.className}
           />
         ))}
       </div>
