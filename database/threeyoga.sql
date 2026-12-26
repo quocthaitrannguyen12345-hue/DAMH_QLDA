@@ -39,7 +39,11 @@ CREATE TABLE IF NOT EXISTS `accounts` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO `accounts` (`id`, `username`, `full_name`, `email`, `password`, `avatar`, `address`, `phone`, `profile_completed`, `role`, `created_at`) VALUES
-  (1, 'admin', 'Quản trị viên THREEYOGA', 'admin@threeyoga.vn', '$2y$10$/m9lN6v2njZpop4X.I.10enDinx6FcjYumM2U8.yDx8kUfNSp10Xy', NULL, 'TP. Hồ Chí Minh', '0901234567', 1, 'admin', CURRENT_TIMESTAMP);
+  (1, 'admin', 'Quản trị viên THREEYOGA', 'admin@threeyoga.vn', '$2y$10$/m9lN6v2njZpop4X.I.10enDinx6FcjYumM2U8.yDx8kUfNSp10Xy', NULL, 'TP. Hồ Chí Minh', '0901234567', 1, 'admin', CURRENT_TIMESTAMP),
+  (4, 'hlv_linhnguyen', 'HLV Linh Nguyễn', 'linh.nguyen@threeyoga.vn', '$2y$10$4qwRoMLBq9TizRv2VEurwObeXa6DPrnXqfyptdgjsdgwUtrxLs95K', NULL, 'TP. Hồ Chí Minh', '0901234501', 1, 'teacher', CURRENT_TIMESTAMP),
+  (5, 'hlv_minhanh', 'HLV Minh Anh', 'minh.anh@threeyoga.vn', '$2y$10$4qwRoMLBq9TizRv2VEurwObeXa6DPrnXqfyptdgjsdgwUtrxLs95K', NULL, 'TP. Hồ Chí Minh', '0901234502', 1, 'teacher', CURRENT_TIMESTAMP),
+  (6, 'hlv_thaotran', 'HLV Thảo Trần', 'thao.tran@threeyoga.vn', '$2y$10$4qwRoMLBq9TizRv2VEurwObeXa6DPrnXqfyptdgjsdgwUtrxLs95K', NULL, 'TP. Hồ Chí Minh', '0901234503', 1, 'teacher', CURRENT_TIMESTAMP),
+  (7, 'hlv_maiphuong', 'HLV Mai Phương', 'mai.phuong@threeyoga.vn', '$2y$10$4qwRoMLBq9TizRv2VEurwObeXa6DPrnXqfyptdgjsdgwUtrxLs95K', NULL, 'TP. Hồ Chí Minh', '0901234504', 1, 'teacher', CURRENT_TIMESTAMP);
 
 -- ----------------------------------------------------------------------------
 -- 2. Bảng member_confirmations (Lịch sử quét QR xác nhận vào lớp / phòng tập)
