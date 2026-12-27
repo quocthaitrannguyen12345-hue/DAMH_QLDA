@@ -32,3 +32,14 @@ function loadEnvFile(): void
 }
 
 loadEnvFile();
+
+if (!function_exists('getEnvValue')) {
+    function getEnvValue(string $key, string $default = ''): string
+    {
+        $val = $_ENV[$key] ?? getenv($key);
+        if ($val === false || $val === null || trim((string)$val) === '') {
+            return $default;
+        }
+        return trim((string)$val);
+    }
+}

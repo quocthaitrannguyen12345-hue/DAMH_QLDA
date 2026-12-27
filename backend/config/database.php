@@ -1,15 +1,25 @@
 <?php
+require_once __DIR__ . '/env_loader.php';
 
 class Database {
-    private $host = "localhost";
-    private $db_name = "threeyoga_db";
-    private $username = "root";
-    private $password = "";
+    private $host;
+    private $port;
+    private $db_name;
+    private $username;
+    private $password;
     public $conn;
 
+    public function __construct() {
+        $this->host = getEnvValue('DB_HOST', 'localhost');
+        $this->port = getEnvValue('DB_PORT', '3306');
+        $this->db_name = getEnvValue('DB_NAME', 'threeyoga_db');
+        $this->username = getEnvValue('DB_USER', 'root');
+        $this->password = getEnvValue('DB_PASS', '');
+    }
+
     /**
-     * Tự động kết nối MySQL.
-     * Nếu database `threeyoga_db` chưa tồn tại (hoặc chưa có bảng `accounts`) khi chạy trên máy mới,
+     * Tự động kết nối MySQL (hỗ trợ cả local Laragon/XAMPP và VPS qua file backend/.env).
+     * Nếu database chưa tồn tại (hoặc chưa có bảng `accounts`) khi chạy trên máy mới,
      * hệ thống sẽ tự động tạo database và nạp dữ liệu từ `database/threeyoga.sql`.
      */
     public function connect() {
@@ -17,8 +27,9 @@ class Database {
 
         try {
             // 1. Kết nối tới MySQL Server (chưa chỉ định dbname để tránh lỗi Unknown database)
+            $dsn = "mysql:host=" . $this->host . ";port=" . $this->port . ";charset=utf8mb4";
             $pdo = new PDO(
-                "mysql:host=" . $this->host . ";charset=utf8mb4",
+                $dsn,
                 $this->username,
                 $this->password,
                 [
@@ -134,7 +145,6 @@ class Database {
         $candidatePaths = [
             __DIR__ . '/../../database/threeyoga.sql',
             __DIR__ . '/../database/threeyoga.sql',
-            'D:/Website_Gym/database/threeyoga.sql',
         ];
 
         $sqlFile = null;

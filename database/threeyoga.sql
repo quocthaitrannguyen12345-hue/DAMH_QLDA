@@ -172,10 +172,10 @@ CREATE TABLE IF NOT EXISTS `rooms` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT IGNORE INTO `rooms` (`id`, `name`, `description`, `avatar`, `created_at`, `updated_at`) VALUES
-  (1, 'Hatha Yoga Studio', 'Tầng 2, 302 Lê Văn Trúc, Phường An Khánh Nam, TP. Thủ Đức, TP.HCM', '', '2026-04-24 02:00:00', '2026-05-07 14:06:32'),
-  (2, 'Vinyasa Yoga Studio', 'Tầng 3, 45/9 Nguyễn Hải Minh, Phường Tân Phúc, Quận Gò Vấp, TP.HCM', '', '2026-04-24 02:05:00', '2026-05-07 14:06:09'),
-  (3, 'Aerial Yoga (Yoga bay)', 'Tầng 4, 1287 Đường Hoa Phượng Tím, Phường Bình An Đông, Quận 11, TP.HCM', '', '2026-04-24 02:10:00', '2026-05-07 14:05:55'),
-  (4, 'Yin & Zen Yoga Studio', 'Tầng 2, 69 Phạm Hùng, Bình Chánh, TP.HCM', '', '2026-05-07 11:42:28', '2026-05-07 11:42:28');
+  (1, 'Hatha Yoga Studio', 'Phòng Studio 1 – Tầng 2, Trung tâm THREEYOGA, 69 Phạm Hùng, TP.HCM', '', '2026-04-24 02:00:00', '2026-05-07 14:06:32'),
+  (2, 'Vinyasa Yoga Studio', 'Phòng Studio 2 – Tầng 3, Trung tâm THREEYOGA, 69 Phạm Hùng, TP.HCM', '', '2026-04-24 02:05:00', '2026-05-07 14:06:09'),
+  (3, 'Aerial Yoga (Yoga bay)', 'Phòng Aerial Studio – Tầng 4, Trung tâm THREEYOGA, 69 Phạm Hùng, TP.HCM', '', '2026-04-24 02:10:00', '2026-05-07 14:05:55'),
+  (4, 'Yin & Zen Yoga Studio', 'Phòng Zen Studio – Tầng 2, Trung tâm THREEYOGA, 69 Phạm Hùng, TP.HCM', '', '2026-05-07 11:42:28', '2026-05-07 11:42:28');
 
 CREATE TABLE IF NOT EXISTS `warehouse_items` (
   `id` int NOT NULL AUTO_INCREMENT,

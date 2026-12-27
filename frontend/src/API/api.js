@@ -1,10 +1,24 @@
 // api
 import axios from "axios";
 
-const backendHost =
-  typeof window !== "undefined" && window.location.hostname
-    ? window.location.hostname
-    : "localhost";
+const getBackendOrigin = () => {
+  const envOrigin = import.meta.env?.VITE_BACKEND_ORIGIN;
+  if (envOrigin && typeof envOrigin === "string") {
+    return envOrigin.replace(/\/+$/, "");
+  }
+  if (typeof window === "undefined") {
+    return "http://localhost";
+  }
+  const { protocol, hostname, port, origin } = window.location;
+  // Khi chạy Vite dev server cục bộ (5173/5174), trỏ sang Laragon/XAMPP cổng 80
+  if (port === "5173" || port === "5174") {
+    return `${protocol}//${hostname}`;
+  }
+  // Khi deploy domain/HTTPS thật, tự động dùng đúng https://tenmien.vn
+  return origin;
+};
+
+const BACKEND_ORIGIN = getBackendOrigin();
 
 const MODULE_ROUTE_MAP = {
   "AuthController.php": "01_Auth/AuthController.php",
@@ -28,8 +42,7 @@ const MODULE_ROUTE_MAP = {
 };
 
 const api = axios.create({
-  // baseURL: "https://threeyoga.vn/backend/modules/",
-  baseURL: `http://${backendHost}/backend/modules/`,
+  baseURL: `${BACKEND_ORIGIN}/backend/modules/`,
   headers: {
     "Content-Type": "application/json",
   },
@@ -45,12 +58,12 @@ api.interceptors.request.use((config) => {
 
 // API instance for /backend/api/ folder (MoMo, etc)
 export const apiGateway = axios.create({
-  // baseURL: "https://threeyoga.vn/backend/api/",
-  baseURL: `http://${backendHost}/backend/api/`,
+  baseURL: `${BACKEND_ORIGIN}/backend/api/`,
   headers: {
     "Content-Type": "application/json",
   },
   withCredentials: false,
 });
 
+export { BACKEND_ORIGIN };
 export default api;

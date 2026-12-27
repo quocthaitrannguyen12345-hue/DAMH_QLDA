@@ -3,26 +3,34 @@
 // tên lớp, HLV, thứ, giờ và phòng tập đều lấy từ CSDL.
 export const CLASS_STYLE_PRESETS = [
   {
+    key: "hatha",
+    displayName: "Hatha Yoga",
     keywords: ["hatha"],
-    tagline: "Nền tảng vững, dáng dẻo dai",
+    tagline: "Nền tảng vững, dáng dẻo dai — phù hợp người mới bắt đầu",
     level: "Cơ bản",
     image: "/images/classes/hatha-yoga.webp",
   },
   {
+    key: "vinyasa",
+    displayName: "Vinyasa Yoga",
     keywords: ["vinyasa"],
-    tagline: "Kết nối chuyển động & hơi thở",
+    tagline: "Kết nối chuyển động & hơi thở — đốt calo, săn chắc vóc dáng",
     level: "Trung cấp",
     image: "/images/classes/vinyasa-yoga.webp",
   },
   {
+    key: "aerial",
+    displayName: "Yoga bay",
     keywords: ["bay", "aerial"],
-    tagline: "Thử thách mới, năng lượng mới",
+    tagline: "Thử thách mới cùng võng lụa Aerial — giải phóng cột sống",
     level: "Nâng cao",
     image: "/images/classes/yoga-bay.webp",
   },
   {
+    key: "yin",
+    displayName: "Yin Yoga",
     keywords: ["yin"],
-    tagline: "Phục hồi sâu, thư giãn thân tâm",
+    tagline: "Phục hồi sâu, thư giãn thân tâm — giảm đau mỏi vai gáy",
     level: "Mọi cấp độ",
     image: "/images/classes/yin-yoga.webp",
   },
@@ -70,48 +78,88 @@ const durationMinutes = (start, end) => {
   return Math.max(0, toMin(end) - toMin(start));
 };
 
-// Gộp các buổi cùng lớp, cùng phòng, cùng HLV, cùng khung giờ thành một thẻ lớp
+// Gộp tất cả các ca cùng 1 kiểu lớp học thành ĐÚNG 1 THẺ bộ môn duy nhất;
+// giữ danh sách chi tiết `sessions` để hội viên chọn đúng buổi tập trong tuần khi bấm Đăng ký.
 export const buildClassesFromSchedules = (schedules, rooms) => {
   const roomById = new Map(rooms.map((r) => [Number(r.id), r]));
   const groups = new Map();
 
   schedules.forEach((sc) => {
-    const key = [
-      (sc.class_name || "").trim().toLowerCase(),
-      sc.room_id,
-      (sc.trainer_name || "").trim().toLowerCase(),
-      sc.start_time,
-      sc.end_time,
-    ].join("|");
-    if (!groups.has(key)) groups.set(key, { first: sc, days: [] });
-    groups.get(key).days.push(sc.day_of_week);
+    const preset = findPreset(sc.class_name);
+    const groupKey = preset
+      ? `style:${preset.key}`
+      : `name:${(sc.class_name || "").trim().toLowerCase()}`;
+
+    const room = roomById.get(Number(sc.room_id));
+    const roomName = sc.room_name || room?.name || `Phòng #${sc.room_id}`;
+    const roomDescription =
+      room?.description || sc.room_description || roomName || "Trung tâm THREEYOGA";
+    const mins = durationMinutes(sc.start_time, sc.end_time);
+
+    const sessionItem = {
+      scheduleId: Number(sc.id),
+      className: sc.class_name,
+      dayOfWeek: sc.day_of_week,
+      startTime: sc.start_time,
+      endTime: sc.end_time,
+      timeLabel: `${sc.start_time} – ${sc.end_time} • ${mins} phút`,
+      shortTime: `${sc.start_time} – ${sc.end_time}`,
+      trainer: sc.trainer_name || "HLV THREEYOGA",
+      roomId: Number(sc.room_id),
+      roomName,
+      roomDescription,
+      roomDbName: roomName ? `${sc.class_name} (${roomName})` : sc.class_name,
+    };
+
+    if (!groups.has(groupKey)) {
+      groups.set(groupKey, {
+        preset,
+        displayName: preset?.displayName || sc.class_name,
+        first: sc,
+        room,
+        sessions: [],
+      });
+    }
+    groups.get(groupKey).sessions.push(sessionItem);
   });
 
-  return [...groups.values()].map(({ first, days }, idx) => {
-    const room = roomById.get(Number(first.room_id));
-    const preset = findPreset(first.class_name);
-    const roomName = first.room_name || room?.name || "";
+  return [...groups.values()].map(({ preset, displayName, first, room, sessions }, idx) => {
+    const sortedSessions = [...sessions].sort((a, b) => {
+      const dayDiff = DAY_ORDER.indexOf(a.dayOfWeek) - DAY_ORDER.indexOf(b.dayOfWeek);
+      if (dayDiff !== 0) return dayDiff;
+      return (a.startTime || "").localeCompare(b.startTime || "");
+    });
+
+    const days = [...new Set(sortedSessions.map((s) => s.dayOfWeek))];
+    const trainers = [...new Set(sortedSessions.map((s) => s.trainer).filter(Boolean))];
+    const uniqueTimes = [...new Set(sortedSessions.map((s) => s.shortTime))];
+    const primaryRoom = room || roomById.get(Number(sortedSessions[0]?.roomId));
+    const roomName = sortedSessions[0]?.roomName || primaryRoom?.name || "";
+
     return {
-      id: `class-${first.id}`,
-      roomId: Number(first.room_id),
-      name: first.class_name,
-      roomDbName: roomName
-        ? `${first.class_name} (${roomName})`
-        : first.class_name,
+      id: `style-${preset?.key || first.id}`,
+      roomId: Number(sortedSessions[0]?.roomId || first.room_id),
+      name: displayName,
+      roomDbName: roomName ? `${displayName} (${roomName})` : displayName,
       tagline: preset?.tagline || "Lớp Yoga cùng HLV THREEYOGA",
-      trainer: first.trainer_name,
-      time: `${first.start_time} – ${first.end_time} • ${durationMinutes(first.start_time, first.end_time)} phút`,
+      trainer: trainers.join(", "),
+      time:
+        uniqueTimes.length <= 2
+          ? `${uniqueTimes.join(" | ")} • 60 phút`
+          : `${uniqueTimes[0]} (+${uniqueTimes.length - 1} khung giờ khác)`,
       days,
       schedule: formatDays(days),
+      sessionCount: sortedSessions.length,
+      sessions: sortedSessions,
       level: preset?.level || "Mọi cấp độ",
       image:
         preset?.image || DEFAULT_CLASS_IMAGES[idx % DEFAULT_CLASS_IMAGES.length],
       description:
-        room?.description ||
+        primaryRoom?.description ||
         first.room_description ||
         roomName ||
-        "THREEYOGA Center",
-      equipments: room?.equipments || [],
+        "Trung tâm THREEYOGA",
+      equipments: primaryRoom?.equipments || [],
     };
   });
 };

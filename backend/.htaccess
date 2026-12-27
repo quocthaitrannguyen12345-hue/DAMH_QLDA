@@ -1,0 +1,12 @@
+# Chặn truy cập trực tiếp qua trình duyệt vào tệp cấu hình nhạy cảm & log trên VPS
+<FilesMatch "^(\.env(\..*)?|composer\.(json|lock)|\.htaccess)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+Options -Indexes
