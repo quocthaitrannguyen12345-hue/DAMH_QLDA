@@ -40,6 +40,14 @@ export default function ClassPage() {
     code: "",
   });
 
+  // Modal chọn buổi tập cụ thể trong tuần khi bấm "Đăng ký lớp"
+  const [sessionPicker, setSessionPicker] = useState({
+    open: false,
+    cls: null,
+    selectedScheduleId: null,
+    submitting: false,
+  });
+
   const itemsPerPage = 4;
 
   // QW-53: lấy lịch lớp đang hiển thị (class_schedules) + thông tin phòng tập (rooms, dụng cụ)
@@ -100,7 +108,7 @@ export default function ClassPage() {
     return `MEM-${roomId}-${timePart}-${randomPart}`;
   };
 
-  const handleRegisterClass = async (cls) => {
+  const openSessionPicker = (cls) => {
     if (!user) {
       setNotification({
         message: "Vui lòng đăng nhập tài khoản hội viên để đăng ký lớp học!",
@@ -110,16 +118,49 @@ export default function ClassPage() {
       return;
     }
 
-    let code = generateMemberCode(cls.roomId);
+    const sessions = Array.isArray(cls.sessions) ? cls.sessions : [];
+    if (sessions.length <= 1) {
+      void submitClassRegistration(cls, sessions[0] || null);
+      return;
+    }
+
+    setSessionPicker({
+      open: true,
+      cls,
+      selectedScheduleId: sessions[0]?.scheduleId ?? null,
+      submitting: false,
+    });
+  };
+
+  const closeSessionPicker = () => {
+    setSessionPicker({
+      open: false,
+      cls: null,
+      selectedScheduleId: null,
+      submitting: false,
+    });
+  };
+
+  const submitClassRegistration = async (cls, chosenSession = null) => {
+    const targetRoomId = chosenSession?.roomId || cls.roomId;
+    const targetRoomDbName = chosenSession?.roomDbName || cls.roomDbName || cls.name;
+    const targetTrainer = chosenSession?.trainer || cls.trainer;
+    const targetSchedule = chosenSession?.dayOfWeek || cls.schedule;
+    const targetTime = chosenSession?.timeLabel || cls.time;
+    const targetDesc = chosenSession?.roomDescription || cls.description;
+
+    setSessionPicker((prev) => ({ ...prev, submitting: true }));
+
+    let code = generateMemberCode(targetRoomId);
     try {
       const res = await api.post("ClassBookingController.php", {
         action: "register",
         userId: user.id,
-        roomId: cls.roomId,
-        className: cls.roomDbName || cls.name,
-        trainer: cls.trainer,
-        schedule: cls.schedule,
-        timeSlot: cls.time,
+        roomId: targetRoomId,
+        className: targetRoomDbName,
+        trainer: targetTrainer,
+        schedule: targetSchedule,
+        timeSlot: targetTime,
         bookingCode: code,
       });
 
@@ -134,20 +175,19 @@ export default function ClassPage() {
             "Không thể đăng ký buổi học. Vui lòng kiểm tra gói tập của bạn!",
           type: "error",
         });
+        setSessionPicker((prev) => ({ ...prev, submitting: false }));
         return;
       }
 
       if (res.data?.alreadyRegistered) {
         setNotification({
-          message: "Bạn đã đăng ký buổi học này rồi! Đang mở mã QR của bạn.",
+          message: "Bạn đã đăng ký lớp học này rồi! Đang mở mã QR của bạn.",
           type: "info",
         });
       } else if (res.data?.success) {
         setMyBookingsCount((prev) => prev + 1);
         setNotification({
-          message:
-            res.data.message ||
-            "Đăng ký buổi học thành công!",
+          message: res.data.message || "Đăng ký buổi học thành công!",
           type: "success",
         });
       }
@@ -159,20 +199,23 @@ export default function ClassPage() {
             "Gói hội viên đã hết hạn hoặc chưa kích hoạt — không thể đăng ký buổi học!",
           type: "error",
         });
+        setSessionPicker((prev) => ({ ...prev, submitting: false }));
         return;
       }
       // Fallback to localStorage only if backend is completely unreachable
     }
 
+    closeSessionPicker();
+
     // id = mã phòng (room_id) để trang Lịch đã đặt (UserClass) hủy đăng ký và tạo QR đúng phòng
     const bookingRecord = {
-      id: cls.roomId,
+      id: targetRoomId,
       name: cls.name,
-      roomDbName: cls.roomDbName,
-      trainer: cls.trainer,
-      time: cls.time,
-      schedule: cls.schedule,
-      description: cls.description,
+      roomDbName: targetRoomDbName,
+      trainer: targetTrainer,
+      time: targetTime,
+      schedule: targetSchedule,
+      description: targetDesc,
       code,
       bookedAt: new Date().toISOString(),
     };
@@ -183,7 +226,7 @@ export default function ClassPage() {
       const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
       const updated = [
         bookingRecord,
-        ...existing.filter((item) => item.id !== cls.roomId),
+        ...existing.filter((item) => item.id !== targetRoomId),
       ];
       localStorage.setItem(storageKey, JSON.stringify(updated));
     } catch {
@@ -192,11 +235,11 @@ export default function ClassPage() {
 
     setConfirmationModal({
       open: true,
-      roomId: cls.roomId,
-      roomName: cls.roomDbName,
-      trainer: cls.trainer,
-      time: cls.time,
-      schedule: cls.schedule,
+      roomId: targetRoomId,
+      roomName: targetRoomDbName,
+      trainer: targetTrainer,
+      time: targetTime,
+      schedule: targetSchedule,
       code,
     });
   };
@@ -255,6 +298,116 @@ export default function ClassPage() {
 
   return (
     <div className="min-h-screen bg-[#FAF8FF] pb-20">
+      {/* Modal Chọn Buổi Tập Trong Tuần */}
+      {sessionPicker.open && sessionPicker.cls && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-purple-100 overflow-hidden">
+            <div className="px-6 py-5 bg-gradient-to-r from-[#1E162B] via-[#4C1D95] to-[#7C3AED] text-white flex items-center justify-between gap-3">
+              <div>
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/15 text-[#FCD34D] text-[10px] font-extrabold uppercase tracking-wider mb-1">
+                  {sessionPicker.cls.level} • {sessionPicker.cls.sessionCount} buổi/tuần
+                </span>
+                <h3 className="text-lg font-black">
+                  Chọn buổi tập — {sessionPicker.cls.name}
+                </h3>
+                <p className="text-xs text-purple-200 mt-0.5">
+                  Chọn khung giờ &amp; thứ phù hợp nhất với lịch của bạn trong tuần.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeSessionPicker}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center text-xs font-bold cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+              {(sessionPicker.cls.sessions || []).map((s) => {
+                const isSelected =
+                  Number(sessionPicker.selectedScheduleId) === Number(s.scheduleId);
+                return (
+                  <button
+                    key={s.scheduleId}
+                    type="button"
+                    onClick={() =>
+                      setSessionPicker((prev) => ({
+                        ...prev,
+                        selectedScheduleId: s.scheduleId,
+                      }))
+                    }
+                    className={`w-full text-left p-4 rounded-2xl border-2 transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                      isSelected
+                        ? "border-[#7C3AED] bg-[#F5F3FF] shadow-sm"
+                        : "border-gray-200 bg-white hover:border-purple-300 hover:bg-[#FAF8FF]"
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#7C3AED] text-white text-xs font-extrabold">
+                          {s.dayOfWeek}
+                        </span>
+                        <span className="text-sm font-black text-gray-900">
+                          {s.shortTime}
+                        </span>
+                        <span className="text-[11px] font-semibold text-gray-500">
+                          • 60 phút
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-700 font-semibold">
+                        🧘 {s.trainer} • 🏠 {s.roomName}
+                      </p>
+                      <p className="text-[11px] text-gray-500 truncate">
+                        📍 {s.roomDescription}
+                      </p>
+                    </div>
+                    <div
+                      className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 mt-1 ${
+                        isSelected
+                          ? "border-[#7C3AED] bg-[#7C3AED]"
+                          : "border-gray-300 bg-white"
+                      }`}
+                    >
+                      {isSelected && (
+                        <span className="w-2 h-2 rounded-full bg-white" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="px-5 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={closeSessionPicker}
+                className="px-4 py-2.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 text-xs font-bold cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={sessionPicker.submitting || !sessionPicker.selectedScheduleId}
+                onClick={() => {
+                  const chosen = (sessionPicker.cls.sessions || []).find(
+                    (x) =>
+                      Number(x.scheduleId) ===
+                      Number(sessionPicker.selectedScheduleId)
+                  );
+                  void submitClassRegistration(sessionPicker.cls, chosen || null);
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] disabled:opacity-50 text-white text-xs font-extrabold shadow-md shadow-purple-500/25 transition cursor-pointer"
+              >
+                {sessionPicker.submitting
+                  ? "Đang đăng ký..."
+                  : "Xác nhận đăng ký buổi này →"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* QR Confirmation Modal (DACS standard) */}
       {confirmationModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -471,7 +624,8 @@ export default function ClassPage() {
                         <h3 className="text-xl font-black text-gray-900">
                           {cls.name}
                         </h3>
-                        <span className="px-3 py-1 rounded-full bg-[#F3EEFF] text-[#7C3AED] text-xs font-extrabold">
+                        <span className="px-3 py-1 rounded-full bg-[#F3EEFF] text-[#7C3AED] text-xs font-extrabold whitespace-nowrap">
+                          {cls.sessionCount ? `${cls.sessionCount} buổi/tuần • ` : ""}
                           {cls.schedule}
                         </span>
                       </div>
@@ -499,10 +653,12 @@ export default function ClassPage() {
                     <div className="flex items-center gap-2.5 mt-5 pt-4 border-t border-gray-100">
                       <button
                         type="button"
-                        onClick={() => handleRegisterClass(cls)}
+                        onClick={() => openSessionPicker(cls)}
                         className="flex-1 py-2.5 px-4 rounded-xl bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold shadow-md shadow-purple-500/20 transition-all cursor-pointer"
                       >
-                        Đăng ký lớp →
+                        {cls.sessions?.length > 1
+                          ? `Chọn buổi & Đăng ký (${cls.sessions.length} ca) →`
+                          : "Đăng ký lớp →"}
                       </button>
 
                       <button

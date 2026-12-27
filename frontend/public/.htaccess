@@ -1,0 +1,15 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Không rewrite các đường dẫn API backend
+  RewriteRule ^backend(/|$) - [L]
+
+  # Nếu tệp hoặc thư mục thực tồn tại thì phục vụ trực tiếp
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Mọi route con của React Router SPA (/class, /admin, /teacher...) đều về index.html
+  RewriteRule ^ index.html [L]
+</IfModule>

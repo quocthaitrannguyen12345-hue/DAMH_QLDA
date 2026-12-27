@@ -1,8 +1,6 @@
-import api from "./api";
+import api, { BACKEND_ORIGIN } from "./api";
 
-const backendHost = window.location.hostname || "localhost";
-const STATS_BASE_URL = `http://${backendHost}/backend/modules/08_Statistics/StatisticsController.php`;
-// const STATS_BASE_URL = 'https://threeyoga.vn/backend/controllers/StatisticsController.php';
+const STATS_BASE_URL = `${BACKEND_ORIGIN}/backend/modules/08_Statistics/StatisticsController.php`;
 
 export const statisticsAPI = {
   // TỔNG QUAN HỆ THỐNG

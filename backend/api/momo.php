@@ -57,7 +57,16 @@ try {
 $requestId = time();
 $momoOrderId = "MOMO_" . $orderId . "_" . $requestId;
 $orderInfo = "Thanh toan don hang #" . $orderId;
-$redirectUrl = "http://localhost:5173/payment-callback?orderId=" . $orderId;
+$frontendUrl = rtrim(getEnvValue('FRONTEND_URL', ''), '/');
+if ($frontendUrl === '') {
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $frontendUrl = ($host === 'localhost' || strpos($host, '127.0.0.1') === 0)
+        ? 'http://localhost:5173'
+        : (($isHttps ? 'https://' : 'http://') . $host);
+}
+$redirectUrl = $frontendUrl . "/payment-callback?orderId=" . $orderId;
 $extraData = base64_encode(json_encode(["orderId" => $orderId, "userId" => $input['userId'], "amount" => $input['amount']]));
 $mockUrl = $redirectUrl . "&resultCode=0&message=Successful&amount=" . urlencode($input['amount']) . "&orderId=" . urlencode($momoOrderId) . "&orderInfo=" . urlencode($orderInfo) . "&extraData=" . urlencode($extraData);
 
