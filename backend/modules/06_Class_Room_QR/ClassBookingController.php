@@ -81,6 +81,19 @@ class ClassBookingController {
             ], 200);
         }
 
+        // Kiểm tra trùng lịch học của hội viên (trùng thứ và giao khung giờ với lớp khác đã đăng ký)
+        $timeConflict = $this->model->findTimeConflict($userId, $schedule, $timeSlot);
+        if ($timeConflict) {
+            $conflictDays = implode(', ', $timeConflict['overlap_days'] ?? []);
+            $conflictClass = $timeConflict['class_name'] ?? 'lớp khác';
+            $conflictTime = $timeConflict['time_slot'] ?? '';
+            sendJsonResponse([
+                'success' => false,
+                'code' => 'BOOKING_TIME_CONFLICT',
+                'message' => "Trùng lịch tập! Bạn đã đăng ký {$conflictClass} ({$conflictTime}) vào {$conflictDays}. Vui lòng chọn khung giờ khác.",
+            ], 409);
+        }
+
         // QW-52 + Học thử miễn phí:
         // - Admin / Teacher không bị chặn khi kiểm thử đăng ký lớp.
         // - Hội viên đã có gói nhưng hết hạn (status = 'expired') -> CHẶN theo đúng yêu cầu QW-52.

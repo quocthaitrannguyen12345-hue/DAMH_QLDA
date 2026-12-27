@@ -59,6 +59,87 @@ class ClassBookingModel {
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function findTimeConflict($userId, $schedule, $timeSlot) {
+        $newDays = $this->parseScheduleDays($schedule);
+        $newRange = $this->parseTimeRange($timeSlot);
+        if (empty($newDays) || $newRange === null) {
+            return null;
+        }
+
+        [$newStart, $newEnd] = $newRange;
+        $bookings = $this->getByUser($userId);
+
+        foreach ($bookings as $booking) {
+            $existingDays = $this->parseScheduleDays($booking['schedule'] ?? '');
+            $existingRange = $this->parseTimeRange($booking['time_slot'] ?? '');
+            if (empty($existingDays) || $existingRange === null) {
+                continue;
+            }
+
+            $overlapDays = array_values(array_intersect($newDays, $existingDays));
+            if (empty($overlapDays)) {
+                continue;
+            }
+
+            [$exStart, $exEnd] = $existingRange;
+            if ($newStart < $exEnd && $newEnd > $exStart) {
+                $booking['overlap_days'] = $overlapDays;
+                return $booking;
+            }
+        }
+
+        return null;
+    }
+
+    private function parseScheduleDays($schedule) {
+        $raw = trim((string)$schedule);
+        if ($raw === '') {
+            return [];
+        }
+
+        $allDays = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'];
+        if (mb_stripos($raw, 'Hàng ngày', 0, 'UTF-8') !== false) {
+            return $allDays;
+        }
+
+        $days = [];
+        if (preg_match_all('/Thứ\s*([2-7](?:\s*[-,–]\s*[2-7])*)/iu', $raw, $matches)) {
+            foreach ($matches[1] as $group) {
+                if (preg_match_all('/[2-7]/', $group, $nums)) {
+                    foreach ($nums[0] as $num) {
+                        $days[] = 'Thứ ' . $num;
+                    }
+                }
+            }
+        }
+
+        if (mb_stripos($raw, 'Chủ nhật', 0, 'UTF-8') !== false || preg_match('/\bCN\b/iu', $raw)) {
+            $days[] = 'Chủ nhật';
+        }
+
+        return array_values(array_unique($days));
+    }
+
+    private function parseTimeRange($timeSlot) {
+        $raw = trim((string)$timeSlot);
+        if ($raw === '') {
+            return null;
+        }
+
+        if (!preg_match('/(\d{1,2}):(\d{2})(?::\d{2})?\s*[-–—~]\s*(\d{1,2}):(\d{2})(?::\d{2})?/u', $raw, $m)) {
+            return null;
+        }
+
+        $start = ((int)$m[1]) * 60 + (int)$m[2];
+        $end = ((int)$m[3]) * 60 + (int)$m[4];
+
+        if ($start >= $end) {
+            return null;
+        }
+
+        return [$start, $end];
+    }
+
     public function countRegisteredByUser($userId) {
         $query = "
             SELECT COUNT(*)
