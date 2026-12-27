@@ -66,12 +66,20 @@ function LockedOverlay({ tab }) {
           ))}
         </div>
 
-        <Link
-          to="/service"
-          className="mt-1 px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition shadow-lg"
-        >
-          Xem các gói dịch vụ →
-        </Link>
+        <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            to="/service"
+            className="px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition shadow-lg"
+          >
+            Xem các gói dịch vụ →
+          </Link>
+          <Link
+            to="/class"
+            className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition shadow-lg"
+          >
+            🎁 Đăng ký 1 buổi học thử miễn phí →
+          </Link>
+        </div>
       </div>
     </div>
   );
@@ -85,8 +93,9 @@ export default function UserPage() {
 
   const [notification, setNotification] = useState(null);
   const [activePackageId, setActivePackageId] = useState(null); // null = chưa load xong
+  const [hasBookings, setHasBookings] = useState(false);
 
-  // Fetch gói dịch vụ
+  // Fetch gói dịch vụ + kiểm tra hội viên có lớp học đã đăng ký (kể cả buổi học thử miễn phí)
   useEffect(() => {
     if (!user) return;
     api.get("ServiceController.php", { params: { action: "getUserService", userId: user.id } })
@@ -98,12 +107,24 @@ export default function UserPage() {
         }
       })
       .catch(() => setActivePackageId(0));
+
+    api.get("ClassBookingController.php", { params: { action: "getMyBookings", userId: user.id } })
+      .then(res => {
+        if (res.data?.success && Array.isArray(res.data.bookings)) {
+          setHasBookings(res.data.bookings.length > 0);
+        } else {
+          setHasBookings(false);
+        }
+      })
+      .catch(() => setHasBookings(false));
   }, [user]);
 
-  // Helpers
+  // Helpers: mở khóa Lớp học & Phòng tập nếu đã có gói active, đã đặt lớp (học thử), hoặc là admin/teacher
   function isLocked(tab) {
     const required = TAB_REQUIRED_LEVEL[tab];
     if (!required) return false;
+    if (user?.role === "admin" || user?.role === "teacher") return false;
+    if ((tab === "class" || tab === "room") && hasBookings) return false;
     return (activePackageId ?? 0) < required;
   }
   
