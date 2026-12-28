@@ -16,7 +16,15 @@ export default function UserClass() {
     open: false,
     roomId: "",
     roomName: "",
+    schedule: "",
+    time: "",
     code: "",
+  });
+  const [sessionPicker, setSessionPicker] = useState({
+    open: false,
+    cls: null,
+    selectedScheduleId: null,
+    submitting: false,
   });
 
   const storageKey = `threeyoga_bookings_${user?.id || "guest"}`;
@@ -51,6 +59,7 @@ export default function UserClass() {
       .then((res) => {
         if (res.data?.success && Array.isArray(res.data.bookings)) {
           const mapped = res.data.bookings.map((b) => ({
+            bookingId: Number(b.id),
             id: Number(b.room_id),
             name: b.class_name,
             roomDbName: b.class_name,
@@ -101,18 +110,61 @@ export default function UserClass() {
     return `MEM-${roomId}-${timePart}-${randomPart}`;
   };
 
-  const handleRegisterClass = async (cls) => {
-    let code = generateMemberCode(cls.roomId);
+  const isSameSessionRecord = (a, b) => {
+    if (a?.bookingId && b?.bookingId) {
+      return Number(a.bookingId) === Number(b.bookingId);
+    }
+    return (
+      Number(a?.id) === Number(b?.id) &&
+      String(a?.schedule || "").trim() === String(b?.schedule || "").trim() &&
+      String(a?.time || "").trim() === String(b?.time || "").trim()
+    );
+  };
+
+  const openSessionPicker = (cls) => {
+    const sessions = Array.isArray(cls.sessions) ? cls.sessions : [];
+    if (sessions.length <= 1) {
+      void submitClassRegistration(cls, sessions[0] || null);
+      return;
+    }
+    setSessionPicker({
+      open: true,
+      cls,
+      selectedScheduleId: sessions[0]?.scheduleId ?? null,
+      submitting: false,
+    });
+  };
+
+  const closeSessionPicker = () => {
+    setSessionPicker({
+      open: false,
+      cls: null,
+      selectedScheduleId: null,
+      submitting: false,
+    });
+  };
+
+  const submitClassRegistration = async (cls, chosenSession = null) => {
+    const targetRoomId = chosenSession?.roomId || cls.roomId;
+    const targetRoomDbName = chosenSession?.roomDbName || cls.roomDbName || cls.name;
+    const targetTrainer = chosenSession?.trainer || cls.trainer;
+    const targetSchedule = chosenSession?.dayOfWeek || cls.schedule;
+    const targetTime = chosenSession?.timeLabel || cls.time;
+
+    setSessionPicker((prev) => ({ ...prev, submitting: true }));
+
+    let code = generateMemberCode(targetRoomId);
+    let bookingId = null;
     if (user?.id) {
       try {
         const res = await api.post("ClassBookingController.php", {
           action: "register",
           userId: user.id,
-          roomId: cls.roomId,
-          className: cls.roomDbName || cls.name,
-          trainer: cls.trainer,
-          schedule: cls.schedule,
-          timeSlot: cls.time,
+          roomId: targetRoomId,
+          className: targetRoomDbName,
+          trainer: targetTrainer,
+          schedule: targetSchedule,
+          timeSlot: targetTime,
           bookingCode: code,
         });
         if (res.data?.success === false) {
@@ -122,10 +174,14 @@ export default function UserClass() {
               "Không thể đăng ký buổi học. Vui lòng kiểm tra gói tập!",
             type: "error",
           });
+          setSessionPicker((prev) => ({ ...prev, submitting: false }));
           return;
         }
         if (res.data?.bookingCode) {
           code = res.data.bookingCode;
+        }
+        if (res.data?.bookingId) {
+          bookingId = Number(res.data.bookingId);
         }
         if (res.data?.alreadyRegistered) {
           setNotification({
@@ -146,29 +202,35 @@ export default function UserClass() {
               "Gói hội viên đã hết hạn hoặc chưa kích hoạt — không thể đăng ký buổi học!",
             type: "error",
           });
+          setSessionPicker((prev) => ({ ...prev, submitting: false }));
           return;
         }
         // Fallback to localStorage only if backend is unreachable
       }
     }
 
+    closeSessionPicker();
+
     const record = {
-      id: cls.roomId,
-      name: cls.name,
-      roomDbName: cls.roomDbName,
-      trainer: cls.trainer,
-      time: cls.time,
-      schedule: cls.schedule,
+      bookingId,
+      id: targetRoomId,
+      name: targetRoomDbName,
+      roomDbName: targetRoomDbName,
+      trainer: targetTrainer,
+      time: targetTime,
+      schedule: targetSchedule,
       code,
     };
 
-    const next = [record, ...bookedClasses.filter((b) => b.id !== cls.roomId)];
+    const next = [record, ...bookedClasses.filter((b) => !isSameSessionRecord(b, record))];
     saveBookings(next);
 
     setConfirmationModal({
       open: true,
-      roomId: cls.roomId,
-      roomName: cls.roomDbName,
+      roomId: targetRoomId,
+      roomName: targetRoomDbName,
+      schedule: targetSchedule,
+      time: targetTime,
       code,
     });
   };
@@ -178,25 +240,30 @@ export default function UserClass() {
       open: true,
       roomId: booking.id,
       roomName: booking.roomDbName || booking.name,
+      schedule: booking.schedule || "",
+      time: booking.time || "",
       code: booking.code || generateMemberCode(booking.id),
     });
   };
 
-  const handleCancelBooking = async (id) => {
+  const handleCancelBooking = async (bookingItem) => {
     if (user?.id) {
       try {
         await api.post("ClassBookingController.php", {
           action: "cancel",
           userId: user.id,
-          roomId: id,
+          bookingId: bookingItem.bookingId || 0,
+          roomId: bookingItem.id,
+          schedule: bookingItem.schedule || "",
+          timeSlot: bookingItem.time || "",
         });
       } catch {
         // Fallback to localStorage update
       }
     }
-    saveBookings(bookedClasses.filter((b) => b.id !== id));
+    saveBookings(bookedClasses.filter((b) => !isSameSessionRecord(b, bookingItem)));
     setNotification({
-      message: "Đã hủy lịch đăng ký lớp học.",
+      message: "Đã hủy lịch đăng ký buổi học.",
       type: "success",
     });
   };
@@ -229,6 +296,88 @@ export default function UserClass() {
 
   return (
     <div className="space-y-8">
+      {/* Modal Chọn Buổi Tập Trong Tuần (QW-140) */}
+      {sessionPicker.open && sessionPicker.cls && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-purple-100 overflow-hidden text-gray-900">
+            <div className="px-6 py-4 bg-gradient-to-r from-[#4C1D95] to-[#7C3AED] text-white flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold">
+                  Chọn buổi tập — {sessionPicker.cls.name}
+                </h3>
+                <p className="text-xs text-purple-100 mt-0.5">
+                  Mỗi buổi học sẽ có một mã QR check-in riêng biệt.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeSessionPicker}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-5 space-y-2.5 max-h-[60vh] overflow-y-auto">
+              {(sessionPicker.cls.sessions || []).map((session) => {
+                const isSelected = sessionPicker.selectedScheduleId === session.scheduleId;
+                return (
+                  <button
+                    key={session.scheduleId}
+                    type="button"
+                    onClick={() =>
+                      setSessionPicker((prev) => ({
+                        ...prev,
+                        selectedScheduleId: session.scheduleId,
+                      }))
+                    }
+                    className={`w-full text-left p-3.5 rounded-xl border-2 transition cursor-pointer ${
+                      isSelected
+                        ? "border-[#7C3AED] bg-purple-50/70"
+                        : "border-gray-200 hover:border-purple-300 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#7C3AED] text-white text-xs font-bold">
+                        {session.dayOfWeek}
+                      </span>
+                      <span className="text-sm font-bold text-gray-900">
+                        {session.timeLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-600 mt-1.5">
+                      {session.trainer} • {session.roomDbName}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-100 flex justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={closeSessionPicker}
+                className="px-4 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-xs font-semibold hover:bg-gray-100 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={sessionPicker.submitting}
+                onClick={() => {
+                  const chosen =
+                    (sessionPicker.cls.sessions || []).find(
+                      (s) => s.scheduleId === sessionPicker.selectedScheduleId,
+                    ) || sessionPicker.cls.sessions?.[0];
+                  void submitClassRegistration(sessionPicker.cls, chosen);
+                }}
+                className="px-5 py-2 rounded-lg bg-[#7C3AED] hover:bg-[#6D28D9] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {sessionPicker.submitting ? "Đang đăng ký..." : "Xác nhận & Lấy QR"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* QR Code Confirmation Modal (DACS standard) */}
       {confirmationModal.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -246,6 +395,11 @@ export default function UserClass() {
                 <p className="text-lg font-bold text-gray-900">
                   {confirmationModal.roomName}
                 </p>
+                {(confirmationModal.schedule || confirmationModal.time) && (
+                  <p className="text-xs font-semibold text-[#7C3AED] mt-1">
+                    Buổi học: {confirmationModal.schedule} • {confirmationModal.time}
+                  </p>
+                )}
                 <p className="text-xs text-gray-500 mt-1">
                   Mã code: <span className="font-mono font-bold">{confirmationModal.code}</span>
                 </p>
@@ -273,6 +427,8 @@ export default function UserClass() {
                       open: false,
                       roomId: "",
                       roomName: "",
+                      schedule: "",
+                      time: "",
                       code: "",
                     })
                   }
@@ -373,7 +529,7 @@ export default function UserClass() {
           <div className="space-y-3">
             {bookedClasses.map((item) => (
               <div
-                key={item.id}
+                key={item.bookingId || `${item.id}-${item.schedule}-${item.time}-${item.code}`}
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-gray-50 border border-gray-100"
               >
                 <div>
@@ -383,6 +539,11 @@ export default function UserClass() {
                   <p className="text-xs text-gray-500 mt-0.5">
                     {item.schedule} • {item.time}
                   </p>
+                  {item.code && (
+                    <p className="text-[11px] font-mono text-[#7C3AED] font-semibold mt-0.5">
+                      Mã QR: {item.code}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2.5">
                   <button
@@ -397,7 +558,7 @@ export default function UserClass() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleCancelBooking(item.id)}
+                    onClick={() => handleCancelBooking(item)}
                     className="text-xs text-red-500 hover:text-red-700 font-semibold cursor-pointer"
                   >
                     Hủy
@@ -460,10 +621,10 @@ export default function UserClass() {
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleRegisterClass(cls)}
+                    onClick={() => openSessionPicker(cls)}
                     className="px-4 py-2 rounded-xl bg-[#7C3AED] text-white text-xs font-bold hover:bg-[#6D28D9] transition cursor-pointer"
                   >
-                    Đăng ký &amp; Lấy QR
+                    {cls.sessions?.length > 1 ? "Chọn buổi & Lấy QR" : "Đăng ký & Lấy QR"}
                   </button>
                   <button
                     type="button"

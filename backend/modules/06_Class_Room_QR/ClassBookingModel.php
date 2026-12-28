@@ -45,18 +45,61 @@ class ClassBookingModel {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function findActiveBooking($userId, $roomId) {
+    public function findActiveBooking($userId, $roomId, $schedule = '', $timeSlot = '') {
+        $targetSchedule = trim((string)$schedule);
+        $targetTimeSlot = trim((string)$timeSlot);
+
+        // Nếu không truyền buổi cụ thể, giữ tương thích cũ theo (user_id, room_id)
+        if ($targetSchedule === '' && $targetTimeSlot === '') {
+            $query = "
+                SELECT id, booking_code, schedule, time_slot
+                FROM {$this->table}
+                WHERE user_id = :user_id AND room_id = :room_id AND status = 'registered'
+                LIMIT 1
+            ";
+            $stmt = $this->conn->prepare($query);
+            $stmt->bindValue(':user_id', (int)$userId, PDO::PARAM_INT);
+            $stmt->bindValue(':room_id', (int)$roomId, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->fetch(PDO::FETCH_ASSOC);
+        }
+
+        // QW-140: Chỉ coi là đã đăng ký rồi khi trùng cả phòng + cùng lịch thứ + cùng khung giờ
         $query = "
-            SELECT id, booking_code
+            SELECT id, booking_code, schedule, time_slot
             FROM {$this->table}
             WHERE user_id = :user_id AND room_id = :room_id AND status = 'registered'
-            LIMIT 1
+            ORDER BY id DESC
         ";
         $stmt = $this->conn->prepare($query);
         $stmt->bindValue(':user_id', (int)$userId, PDO::PARAM_INT);
         $stmt->bindValue(':room_id', (int)$roomId, PDO::PARAM_INT);
         $stmt->execute();
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $targetDays = $this->parseScheduleDays($targetSchedule);
+        sort($targetDays);
+        $targetRange = $this->parseTimeRange($targetTimeSlot);
+
+        foreach ($rows as $row) {
+            $rowSchedule = trim((string)($row['schedule'] ?? ''));
+            $rowTimeSlot = trim((string)($row['time_slot'] ?? ''));
+
+            if ($rowSchedule === $targetSchedule && $rowTimeSlot === $targetTimeSlot) {
+                return $row;
+            }
+
+            if (!empty($targetDays) && $targetRange !== null) {
+                $rowDays = $this->parseScheduleDays($rowSchedule);
+                sort($rowDays);
+                $rowRange = $this->parseTimeRange($rowTimeSlot);
+                if ($rowDays === $targetDays && $rowRange === $targetRange) {
+                    return $row;
+                }
+            }
+        }
+
+        return false;
     }
 
     public function findTimeConflict($userId, $schedule, $timeSlot) {
@@ -169,7 +212,40 @@ class ClassBookingModel {
         return (int)$this->conn->lastInsertId();
     }
 
-    public function cancelBooking($userId, $roomId) {
+    public function cancelBooking($userId, $roomId, $bookingId = 0, $schedule = '', $timeSlot = '') {
+        // QW-140: Ưu tiên hủy đúng từng buổi theo booking_id để không hủy nhầm buổi khác cùng phòng
+        if ((int)$bookingId > 0) {
+            $query = "
+                UPDATE {$this->table}
+                SET status = 'cancelled'
+                WHERE id = :id AND user_id = :user_id AND status = 'registered'
+            ";
+            $stmt = $this->conn->prepare($query);
+            $stmt->bindValue(':id', (int)$bookingId, PDO::PARAM_INT);
+            $stmt->bindValue(':user_id', (int)$userId, PDO::PARAM_INT);
+            $stmt->execute();
+            return $stmt->rowCount();
+        }
+
+        $targetSchedule = trim((string)$schedule);
+        $targetTimeSlot = trim((string)$timeSlot);
+        if ($targetSchedule !== '' && $targetTimeSlot !== '') {
+            $query = "
+                UPDATE {$this->table}
+                SET status = 'cancelled'
+                WHERE user_id = :user_id AND room_id = :room_id
+                  AND schedule = :schedule AND time_slot = :time_slot
+                  AND status = 'registered'
+            ";
+            $stmt = $this->conn->prepare($query);
+            $stmt->bindValue(':user_id', (int)$userId, PDO::PARAM_INT);
+            $stmt->bindValue(':room_id', (int)$roomId, PDO::PARAM_INT);
+            $stmt->bindValue(':schedule', $targetSchedule);
+            $stmt->bindValue(':time_slot', $targetTimeSlot);
+            $stmt->execute();
+            return $stmt->rowCount();
+        }
+
         $query = "
             UPDATE {$this->table}
             SET status = 'cancelled'
