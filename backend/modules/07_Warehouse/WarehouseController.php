@@ -9,16 +9,13 @@ enableCORS();
 class WarehouseController {
     private $warehouseModel;
     private $conn;
-    private $uploadDir = 'D:/Website_Gym/frontend/public/uploads/warehouse/';
+    private $uploadDir;
 
     public function __construct() {
         $database = new Database();
         $this->conn = $database->connect();
         $this->warehouseModel = new WarehouseModel($database);
-
-        if (!is_dir($this->uploadDir)) {
-            mkdir($this->uploadDir, 0755, true);
-        }
+        $this->uploadDir = getUploadDir('warehouse');
     }
 
     public function handleRequest() {

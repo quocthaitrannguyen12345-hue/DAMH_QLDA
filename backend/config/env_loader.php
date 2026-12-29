@@ -43,3 +43,48 @@ if (!function_exists('getEnvValue')) {
         return trim((string)$val);
     }
 }
+
+if (!function_exists('getFrontendBaseUrl')) {
+    function getFrontendBaseUrl(): string
+    {
+        $envUrl = getEnvValue('FRONTEND_URL', '');
+        if ($envUrl !== '') {
+            return rtrim($envUrl, '/');
+        }
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        if ($host === 'localhost' || strpos($host, '127.0.0.1') === 0) {
+            return 'http://localhost:5173';
+        }
+        return ($isHttps ? 'https://' : 'http://') . $host;
+    }
+}
+
+if (!function_exists('getUploadDir')) {
+    function getUploadDir(string $subFolder): string
+    {
+        $sub = trim(str_replace(['\\', '..'], ['/', ''], $subFolder), '/');
+        $envBase = getEnvValue('UPLOAD_BASE_DIR', '');
+        if ($envBase !== '') {
+            $base = rtrim(str_replace('\\', '/', $envBase), '/');
+        } else {
+            $repoPublicUploads = __DIR__ . '/../../frontend/public/uploads';
+            $docRoot = !empty($_SERVER['DOCUMENT_ROOT'])
+                ? rtrim(str_replace('\\', '/', $_SERVER['DOCUMENT_ROOT']), '/')
+                : '';
+            if (is_dir($repoPublicUploads)) {
+                $base = str_replace('\\', '/', realpath($repoPublicUploads) ?: $repoPublicUploads);
+            } elseif ($docRoot !== '' && is_dir($docRoot)) {
+                $base = $docRoot . '/uploads';
+            } else {
+                $base = str_replace('\\', '/', __DIR__ . '/../uploads');
+            }
+        }
+        $dir = $base . ($sub !== '' ? '/' . $sub : '') . '/';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return $dir;
+    }
+}

@@ -15,11 +15,7 @@ class RoomController {
         $database = new Database();
         $this->conn = $database->connect();
         $this->roomModel = new RoomModel($database);
-        $this->uploadDir = __DIR__ . '/../../../frontend/public/uploads/rooms/';
-
-        if (!is_dir($this->uploadDir)) {
-            mkdir($this->uploadDir, 0755, true);
-        }
+        $this->uploadDir = getUploadDir('rooms');
     }
 
     public function handleRequest() {

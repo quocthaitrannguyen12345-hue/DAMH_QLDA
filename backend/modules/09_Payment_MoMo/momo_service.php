@@ -12,7 +12,8 @@ if (!$input || !isset($input['amount'], $input['userId'], $input['packageId'], $
 $requestId = time();
 $momoOrderId = "SVC_" . $input['userId'] . "_" . $input['packageId'] . "_" . $requestId;
 $orderInfo = "Dang ky goi " . $input['packageName'] . " - THREEYOGA";
-$redirectUrl = "http://localhost:5173/service-payment-callback?userId=" . urlencode($input['userId']) . "&packageId=" . urlencode($input['packageId']);
+$frontendUrl = getFrontendBaseUrl();
+$redirectUrl = $frontendUrl . "/service-payment-callback?userId=" . urlencode($input['userId']) . "&packageId=" . urlencode($input['packageId']);
 $extraData = base64_encode(json_encode(["userId" => $input['userId'], "packageId" => $input['packageId'], "amount" => $input['amount']]));
 $mockUrl = $redirectUrl . "&resultCode=0&message=Successful&amount=" . urlencode($input['amount']) . "&orderId=" . urlencode($momoOrderId) . "&orderInfo=" . urlencode($orderInfo) . "&extraData=" . urlencode($extraData);
 echo json_encode(["success" => true, "payUrl" => $mockUrl]);

@@ -10,18 +10,14 @@ class ProductController
 {
     private $productModel;
     private $conn;
-    private $uploadDir = 'D:/Website_Gym/frontend/public/uploads/products/';
+    private $uploadDir;
 
     public function __construct()
     {
         $database = new Database();
         $this->conn = $database->connect();
         $this->productModel = new ProductModel($database);
-
-        // Tạo folder products nếu không tồn tại
-        if (!is_dir($this->uploadDir)) {
-            mkdir($this->uploadDir, 0755, true);
-        }
+        $this->uploadDir = getUploadDir('products');
     }
 
     // Router chính - xử lý các action
