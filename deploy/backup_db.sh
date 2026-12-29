@@ -10,10 +10,15 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/threeyoga}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 
 if [ -f "$ENV_FILE" ]; then
-    set -a
-    # shellcheck disable=SC1090
-    source <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" | sed 's/\r$//')
-    set +a
+    while IFS='=' read -r k v; do
+        k="$(echo "$k" | tr -d ' \r')"
+        v="$(echo "$v" | sed -e 's/\r$//' -e 's/^["'\'']//' -e 's/["'\'']$//')"
+        case "$k" in
+            DB_HOST|DB_PORT|DB_NAME|DB_USER|DB_PASS)
+                export "$k=$v"
+                ;;
+        esac
+    done < <(grep -E '^(DB_HOST|DB_PORT|DB_NAME|DB_USER|DB_PASS)=' "$ENV_FILE" || true)
 fi
 
 DB_HOST="${DB_HOST:-localhost}"
@@ -34,6 +39,7 @@ MYSQL_PWD="$DB_PASS" mysqldump \
     --host="$DB_HOST" \
     --port="$DB_PORT" \
     --user="$DB_USER" \
+    --no-tablespaces \
     --single-transaction \
     --routines \
     --triggers \
