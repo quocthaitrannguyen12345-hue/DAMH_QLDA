@@ -9,18 +9,13 @@ enableCORS();
 class UserController {
     private $userModel;
     private $conn;
-    //vì đang làm demo nên hãy làm đường dẫn tạm thời nên vẫn chưa dùng biến môi trường để lưu trữ, sau này sẽ chỉnh sửa lại
-    private $uploadDir = 'D:/Website_Gym/frontend/public/uploads/avatars/';
+    private $uploadDir;
 
     public function __construct() {
         $database = new Database();
         $this->conn = $database->connect();
         $this->userModel = new UserModel($this->conn);
-        
-        // Tạo folder avatars nếu không tồn tại
-        if (!is_dir($this->uploadDir)) {
-            mkdir($this->uploadDir, 0755, true);
-        }
+        $this->uploadDir = getUploadDir('avatars');
     }
 
     // Router chính - xử lý các action
