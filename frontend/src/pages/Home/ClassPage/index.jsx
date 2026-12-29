@@ -152,6 +152,7 @@ export default function ClassPage() {
     setSessionPicker((prev) => ({ ...prev, submitting: true }));
 
     let code = generateMemberCode(targetRoomId);
+    let bookingId = null;
     try {
       const res = await api.post("ClassBookingController.php", {
         action: "register",
@@ -167,6 +168,9 @@ export default function ClassPage() {
       if (res.data?.bookingCode) {
         code = res.data.bookingCode;
       }
+      if (res.data?.bookingId) {
+        bookingId = Number(res.data.bookingId);
+      }
 
       if (res.data?.success === false) {
         setNotification({
@@ -181,7 +185,7 @@ export default function ClassPage() {
 
       if (res.data?.alreadyRegistered) {
         setNotification({
-          message: "Bạn đã đăng ký lớp học này rồi! Đang mở mã QR của bạn.",
+          message: "Bạn đã đăng ký buổi học này rồi! Đang mở mã QR của bạn.",
           type: "info",
         });
       } else if (res.data?.success) {
@@ -207,8 +211,9 @@ export default function ClassPage() {
 
     closeSessionPicker();
 
-    // id = mã phòng (room_id) để trang Lịch đã đặt (UserClass) hủy đăng ký và tạo QR đúng phòng
+    // QW-140: Lưu bookingId kèm (room_id, schedule, time) để đăng ký nhiều buổi cùng phòng không ghi đè mã QR cũ
     const bookingRecord = {
+      bookingId,
       id: targetRoomId,
       name: cls.name,
       roomDbName: targetRoomDbName,
@@ -224,9 +229,14 @@ export default function ClassPage() {
     try {
       const storageKey = `threeyoga_bookings_${user.id}`;
       const existing = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      const isSameSession = (item) =>
+        (bookingId && item.bookingId && Number(item.bookingId) === Number(bookingId)) ||
+        (Number(item.id) === Number(targetRoomId) &&
+          String(item.schedule || "").trim() === String(targetSchedule || "").trim() &&
+          String(item.time || "").trim() === String(targetTime || "").trim());
       const updated = [
         bookingRecord,
-        ...existing.filter((item) => item.id !== targetRoomId),
+        ...existing.filter((item) => !isSameSession(item)),
       ];
       localStorage.setItem(storageKey, JSON.stringify(updated));
     } catch {

@@ -69,13 +69,14 @@ class ClassBookingController {
             sendJsonResponse(['success' => false, 'message' => 'Thông tin đăng ký lớp không hợp lệ'], 400);
         }
 
-        // Kiểm tra trùng lớp đã đăng ký trước (trả về mã QR cũ nếu đã đăng ký lớp này)
-        $existing = $this->model->findActiveBooking($userId, $roomId);
+        // QW-140: Chỉ trả mã QR cũ khi hội viên đăng ký lại ĐÚNG buổi học đã đặt (cùng phòng + cùng thứ + cùng khung giờ)
+        // Nếu đăng ký thêm buổi khác cùng phòng -> tiếp tục tạo booking mới & mã QR mới
+        $existing = $this->model->findActiveBooking($userId, $roomId, $schedule, $timeSlot);
         if ($existing) {
             sendJsonResponse([
                 'success' => true,
                 'alreadyRegistered' => true,
-                'message' => 'Bạn đã đăng ký lớp học này rồi',
+                'message' => 'Bạn đã đăng ký buổi học này rồi',
                 'bookingId' => (int)$existing['id'],
                 'bookingCode' => $existing['booking_code'],
             ], 200);
@@ -223,12 +224,15 @@ class ClassBookingController {
 
         $userId = isset($input['userId']) ? (int)$input['userId'] : 0;
         $roomId = isset($input['roomId']) ? (int)$input['roomId'] : 0;
+        $bookingId = isset($input['bookingId']) ? (int)$input['bookingId'] : 0;
+        $schedule = trim((string)($input['schedule'] ?? ''));
+        $timeSlot = trim((string)($input['timeSlot'] ?? ''));
 
-        if ($userId <= 0 || $roomId <= 0) {
+        if ($userId <= 0 || ($roomId <= 0 && $bookingId <= 0)) {
             sendJsonResponse(['success' => false, 'message' => 'Thiếu thông tin hủy buổi học'], 400);
         }
 
-        $affected = $this->model->cancelBooking($userId, $roomId);
+        $affected = $this->model->cancelBooking($userId, $roomId, $bookingId, $schedule, $timeSlot);
         sendJsonResponse([
             'success' => true,
             'cancelled' => $affected > 0,
