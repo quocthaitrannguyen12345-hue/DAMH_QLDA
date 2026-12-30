@@ -146,13 +146,13 @@ class SalesChatbotAI {
             'parts' => [['text' => $message]],
         ];
 
-        $configuredModel = trim((string)($this->config['model'] ?? 'gemini-2.5-flash'));
+        $configuredModel = trim((string)($this->config['model'] ?? 'gemini-3.5-flash-lite'));
         $modelsToTry = array_values(array_unique(array_filter([
             $configuredModel,
+            'gemini-3.5-flash-lite',
+            'gemini-3.8-flash',
             'gemini-2.5-flash',
             'gemini-2.0-flash',
-            'gemini-2.5-flash-lite',
-            'gemini-1.5-flash',
         ])));
 
         foreach ($modelsToTry as $modelName) {
@@ -164,7 +164,7 @@ class SalesChatbotAI {
                 'contents' => $contents,
                 'generationConfig' => [
                     'temperature' => 0.35,
-                    'maxOutputTokens' => 750,
+                    'maxOutputTokens' => 2048,
                 ],
             ];
 
@@ -174,7 +174,7 @@ class SalesChatbotAI {
                 CURLOPT_POST => true,
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
                 CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
-                CURLOPT_TIMEOUT => 15,
+                CURLOPT_TIMEOUT => 25,
                 CURLOPT_SSL_VERIFYPEER => false,
             ]);
 
@@ -184,8 +184,16 @@ class SalesChatbotAI {
 
             if ($code === 200 && $res) {
                 $decoded = json_decode($res, true);
-                $rawText = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? null;
-                if (is_string($rawText) && trim($rawText) !== '') {
+                $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
+                $textChunks = [];
+                foreach ($parts as $part) {
+                    if (!empty($part['thought'])) continue;
+                    if (isset($part['text']) && is_string($part['text'])) {
+                        $textChunks[] = $part['text'];
+                    }
+                }
+                $rawText = trim(implode("\n", $textChunks));
+                if ($rawText !== '') {
                     return $this->parseStructuredLLMOutput($rawText, $modelName);
                 }
             } elseif ($code === 400 || $code === 403) {
