@@ -219,7 +219,7 @@ class VirtualPTCoachAI {
                 'contents' => $contents,
                 'generationConfig' => [
                     'temperature' => 0.45,
-                    'maxOutputTokens' => 1100,
+                    'maxOutputTokens' => 4096,
                 ],
             ];
 
@@ -228,8 +228,8 @@ class VirtualPTCoachAI {
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-                CURLOPT_POSTFIELDS => json_encode($payload),
-                CURLOPT_TIMEOUT => 20,
+                CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+                CURLOPT_TIMEOUT => 30,
                 CURLOPT_SSL_VERIFYPEER => false,
             ]);
 
@@ -239,8 +239,16 @@ class VirtualPTCoachAI {
 
             if ($code === 200 && $res) {
                 $decoded = json_decode($res, true);
-                $rawText = $decoded['candidates'][0]['content']['parts'][0]['text'] ?? null;
-                if ($rawText) {
+                $parts = $decoded['candidates'][0]['content']['parts'] ?? [];
+                $textChunks = [];
+                foreach ($parts as $part) {
+                    if (!empty($part['thought'])) continue;
+                    if (isset($part['text']) && is_string($part['text'])) {
+                        $textChunks[] = $part['text'];
+                    }
+                }
+                $rawText = trim(implode("\n", $textChunks));
+                if ($rawText !== '') {
                     return $this->extractSuggestionsAndCleanText($rawText, $modelName);
                 }
             }
