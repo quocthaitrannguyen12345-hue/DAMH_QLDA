@@ -1,7 +1,7 @@
 <?php
 header("Access-Control-Allow-Origin: *");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
-header("Access-Control-Allow-Headers: Content-Type");
+header("Access-Control-Allow-Headers: Origin, Content-Type, Accept, Authorization, X-Requested-With");
 header("Content-Type: application/json; charset=UTF-8");
 
 error_reporting(E_ALL);
@@ -11,6 +11,7 @@ require_once __DIR__ . '/../../config/cors.php';
 require_once __DIR__ . '/OrderModel.php';
 require_once __DIR__ . '/WishlistModel.php';
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../config/auth.php';
 
 enableCORS();
 
@@ -32,16 +33,20 @@ try {
     if ($action === 'create') {
         createOrder();
     } elseif ($action === 'getAll') {
+        requireRole($pdo, ['admin']);
         getAll();
     } elseif ($action === 'getByUser') {
         getByUser();
     } elseif ($action === 'get') {
         get();
     } elseif ($action === 'updateStatus') {
+        requireRole($pdo, ['admin']);
         updateStatus();
     } elseif ($action === 'delete') {
+        requireRole($pdo, ['admin']);
         deleteOrder();
     } elseif ($action === 'cleanupPending') {
+        requireRole($pdo, ['admin']);
         cleanupPendingOrders();
     } else {
         http_response_code(400);

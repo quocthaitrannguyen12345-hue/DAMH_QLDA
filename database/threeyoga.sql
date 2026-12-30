@@ -361,4 +361,17 @@ CREATE TABLE IF NOT EXISTS `class_bookings` (
   KEY `idx_cb_room` (`room_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 9.4 auth_tokens: phiên đăng nhập Bearer token thật (QW-141 - backend/config/auth.php)
+CREATE TABLE IF NOT EXISTS `auth_tokens` (
+  `id` int NOT NULL AUTO_INCREMENT,
+  `user_id` int NOT NULL,
+  `token` varchar(128) NOT NULL,
+  `expires_at` datetime NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_auth_token` (`token`),
+  KEY `idx_at_user` (`user_id`),
+  KEY `idx_at_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

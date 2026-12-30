@@ -11,6 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 require_once __DIR__ . '/../../config/cors.php';
 require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../config/auth.php';
 require_once __DIR__ . '/ServiceModel.php';
 
 enableCORS();
@@ -25,20 +26,59 @@ try {
     $serviceModel = new ServiceModel($pdo);
 
     switch ($action) {
-        case 'getPackages':    getPackages();    break;
-        case 'createPackage':  createPackage();  break;
-        case 'updatePackage':  updatePackage();  break;
-        case 'deletePackage':  deletePackage();  break;
-        case 'togglePackage':  togglePackage();  break;
-        case 'getUserService': getUserService(); break;
-        case 'createActive':   createActive();   break;
-        case 'getAll':               getAll();               break;
-        case 'updateService':        updateService();        break;
-        case 'getUsersWithoutService': getUsersWithoutService(); break;
-        case 'deleteService':           deleteService();           break;
-        case 'getPaymentHistory':      getPaymentHistory();        break;
-        case 'getUsageStats':          getUsageStats();            break;
-        case 'expireOverdue':          expireOverdue();            break;
+        case 'getPackages':
+            getPackages();
+            break;
+        case 'createPackage':
+            requireRole($pdo, ['admin']);
+            createPackage();
+            break;
+        case 'updatePackage':
+            requireRole($pdo, ['admin']);
+            updatePackage();
+            break;
+        case 'deletePackage':
+            requireRole($pdo, ['admin']);
+            deletePackage();
+            break;
+        case 'togglePackage':
+            requireRole($pdo, ['admin']);
+            togglePackage();
+            break;
+        case 'getUserService':
+            getUserService();
+            break;
+        case 'createActive':
+            createActive();
+            break;
+        case 'getAll':
+            requireRole($pdo, ['admin']);
+            getAll();
+            break;
+        case 'updateService':
+            requireRole($pdo, ['admin']);
+            updateService();
+            break;
+        case 'getUsersWithoutService':
+            requireRole($pdo, ['admin']);
+            getUsersWithoutService();
+            break;
+        case 'deleteService':
+            requireRole($pdo, ['admin']);
+            deleteService();
+            break;
+        case 'getPaymentHistory':
+            requireRole($pdo, ['admin']);
+            getPaymentHistory();
+            break;
+        case 'getUsageStats':
+            requireRole($pdo, ['admin']);
+            getUsageStats();
+            break;
+        case 'expireOverdue':
+            requireRole($pdo, ['admin']);
+            expireOverdue();
+            break;
         default:
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => 'Invalid action']);

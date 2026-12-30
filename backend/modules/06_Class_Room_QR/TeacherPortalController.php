@@ -10,6 +10,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/ClassScheduleModel.php');
 require_once(__DIR__ . '/ClassBookingModel.php');
 require_once(__DIR__ . '/MemberConfirmationModel.php');
@@ -32,14 +33,17 @@ class TeacherPortalController {
     }
 
     public function handleRequest() {
+        // QW-141: Cổng Huấn luyện viên chỉ cho phép teacher hoặc admin có token hợp lệ
+        $authUser = requireRole($this->conn, ['teacher', 'admin']);
+
         $input = getJsonInput() ?? [];
         $action = $_GET['action'] ?? $_POST['action'] ?? ($input['action'] ?? 'dashboard');
 
         switch ($action) {
             case 'dashboard':
-                return $this->dashboard();
+                return $this->dashboard($authUser);
             case 'checkInStudent':
-                return $this->checkInStudent($input);
+                return $this->checkInStudent($input, $authUser);
             default:
                 sendJsonResponse(['success' => false, 'message' => 'Action not found'], 404);
         }
@@ -64,14 +68,18 @@ class TeacherPortalController {
         return trim((string)$clean);
     }
 
-    private function dashboard() {
+    private function dashboard(array $authUser) {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        $teacherId = isset($_GET['teacherId']) ? (int)$_GET['teacherId'] : 0;
-        if ($teacherId <= 0) {
-            sendJsonResponse(['success' => false, 'message' => 'Thiếu thông tin tài khoản huấn luyện viên'], 400);
+        $teacherId = isset($_GET['teacherId']) && (int)$_GET['teacherId'] > 0
+            ? (int)$_GET['teacherId']
+            : (int)$authUser['id'];
+
+        // Teacher chỉ được xem dashboard của chính mình; admin xem được của mọi HLV
+        if ($authUser['role'] !== 'admin' && $teacherId !== (int)$authUser['id']) {
+            sendJsonResponse(['success' => false, 'code' => 'FORBIDDEN', 'message' => 'Forbidden: Bạn chỉ có thể xem lịch dạy của chính mình'], 403);
         }
 
         $uStmt = $this->conn->prepare(
@@ -230,12 +238,14 @@ class TeacherPortalController {
         ], 200);
     }
 
-    private function checkInStudent(array $input) {
+    private function checkInStudent(array $input, array $authUser) {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        $teacherId = isset($input['teacherId']) ? (int)$input['teacherId'] : 0;
+        $teacherId = $authUser['role'] === 'admin' && isset($input['teacherId']) && (int)$input['teacherId'] > 0
+            ? (int)$input['teacherId']
+            : (int)$authUser['id'];
         $bookingId = isset($input['bookingId']) ? (int)$input['bookingId'] : 0;
 
         if ($teacherId <= 0 || $bookingId <= 0) {

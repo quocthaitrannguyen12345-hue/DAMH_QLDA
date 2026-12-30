@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/UserModel.php');
 
 enableCORS();
@@ -71,15 +72,16 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Xác thực Bearer token thật (chỉ chính chủ hoặc admin mới xem được)
+        $authUser = requireAuth($this->conn);
 
         $userId = $_GET['userId'] ?? null;
         if (!$userId) {
             sendJsonResponse(['success' => false, 'message' => 'User ID not provided'], 400);
+        }
+
+        if ($authUser['role'] !== 'admin' && (int)$authUser['id'] !== (int)$userId) {
+            sendJsonResponse(['success' => false, 'code' => 'FORBIDDEN', 'message' => 'Forbidden: Bạn chỉ có thể xem thông tin tài khoản của chính mình'], 403);
         }
 
         $user = $this->userModel->getUserById($userId);
@@ -105,11 +107,8 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được xem danh sách toàn bộ người dùng
+        requireRole($this->conn, ['admin']);
 
         // Lấy danh sách tất cả users (không bao gồm password)
         $query = "SELECT id, username, full_name, email, avatar, address, phone, role, created_at FROM accounts ORDER BY created_at DESC";
@@ -152,13 +151,13 @@ class UserController {
 
         $input = getJsonInput();
         
-        // Kiểm tra authorization
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Xác thực token thật (chỉ chính chủ hoặc admin mới được cập nhật)
+        $authUser = requireAuth($this->conn);
 
         $userId = $input['userId'] ?? null;
+        if ($userId && $authUser['role'] !== 'admin' && (int)$authUser['id'] !== (int)$userId) {
+            sendJsonResponse(['success' => false, 'code' => 'FORBIDDEN', 'message' => 'Forbidden: Bạn không có quyền sửa tài khoản của người khác'], 403);
+        }
         $username = isset($input['username']) ? trim($input['username']) : null;
         $fullName = array_key_exists('fullName', $input) ? trim((string)$input['fullName']) : null;
         $address = isset($input['address']) ? trim($input['address']) : null;
@@ -317,11 +316,8 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Xác thực token thật khi upload avatar
+        $authUser = requireAuth($this->conn);
 
         // Kiểm tra file upload
         if (!isset($_FILES['avatar'])) {
@@ -333,6 +329,9 @@ class UserController {
 
         if (!$userId) {
             sendJsonResponse(['success' => false, 'message' => 'User ID not provided'], 400);
+        }
+        if ($authUser['role'] !== 'admin' && (int)$authUser['id'] !== (int)$userId) {
+            sendJsonResponse(['success' => false, 'code' => 'FORBIDDEN', 'message' => 'Forbidden: Bạn không có quyền đổi ảnh đại diện của người khác'], 403);
         }
 
         // Kiểm tra lỗi upload
@@ -412,11 +411,8 @@ class UserController {
 
         $input = getJsonInput();
 
-        // Kiểm tra authorization
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được đổi vai trò người dùng
+        requireRole($this->conn, ['admin']);
 
         $userId = $input['userId'] ?? null;
         $newRole = isset($input['newRole']) ? trim($input['newRole']) : null;
@@ -482,11 +478,8 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Có email, số điện thoại của HLV nên yêu cầu header Authorization như các API quản trị khác
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được xem danh sách quản trị HLV (có email, SĐT)
+        requireRole($this->conn, ['admin']);
 
         $query = "SELECT id, username, full_name, email, phone, avatar, created_at
                   FROM accounts WHERE role = 'teacher'
@@ -511,10 +504,8 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được tạo tài khoản HLV
+        requireRole($this->conn, ['admin']);
 
         $input = getJsonInput();
         $fullName = mb_substr(trim((string)($input['fullName'] ?? '')), 0, 150);
@@ -566,10 +557,8 @@ class UserController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        $authHeader = $this->extractBearerTokenHeader();
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được sửa thông tin HLV
+        requireRole($this->conn, ['admin']);
 
         $input = getJsonInput();
         $id = isset($input['id']) ? (int)$input['id'] : 0;

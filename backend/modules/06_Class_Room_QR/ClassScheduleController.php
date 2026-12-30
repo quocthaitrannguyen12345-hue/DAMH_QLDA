@@ -10,13 +10,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/ClassScheduleModel.php');
 
 class ClassScheduleController {
+    private $conn;
     private $model;
 
     public function __construct() {
         $database = new Database();
+        $this->conn = $database->connect();
         $this->model = new ClassScheduleModel($database);
     }
 
@@ -40,14 +43,19 @@ class ClassScheduleController {
             case 'getAll':
                 return $this->getAll();
             case 'create':
+                requireRole($this->conn, ['admin']);
                 return $this->create($input);
             case 'createMany':
+                requireRole($this->conn, ['admin']);
                 return $this->createMany($input);
             case 'update':
+                requireRole($this->conn, ['admin']);
                 return $this->update($input);
             case 'delete':
+                requireRole($this->conn, ['admin']);
                 return $this->delete($input);
             case 'setStatus':
+                requireRole($this->conn, ['admin']);
                 return $this->setStatus($input);
             default:
                 $this->sendJson(['success' => false, 'message' => 'Action not found'], 404);
@@ -58,8 +66,11 @@ class ClassScheduleController {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
             $this->sendJson(['success' => false, 'message' => 'Method not allowed'], 405);
         }
-        // includeHidden=1: trang quản trị lấy cả lớp đang ẩn (QW-53)
+        // includeHidden=1: trang quản trị lấy cả lớp đang ẩn (QW-53) -> yêu cầu quyền admin (QW-141)
         $includeHidden = isset($_GET['includeHidden']) && $_GET['includeHidden'] === '1';
+        if ($includeHidden) {
+            requireRole($this->conn, ['admin']);
+        }
         $schedules = $this->model->getAll($includeHidden);
         $this->sendJson(['success' => true, 'schedules' => $schedules], 200);
     }

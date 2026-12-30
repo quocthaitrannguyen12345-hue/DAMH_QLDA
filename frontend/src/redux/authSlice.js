@@ -201,6 +201,16 @@ const authSlice = createSlice({
       localStorage.setItem("user", JSON.stringify(action.payload));
     },
     logout: (state) => {
+      const currentToken = localStorage.getItem("authToken");
+      if (currentToken) {
+        api
+          .post(
+            "AuthController.php",
+            { action: "logout" },
+            { headers: { Authorization: `Bearer ${currentToken}` } }
+          )
+          .catch(() => {});
+      }
       state.user = null;
       localStorage.removeItem("user");
       localStorage.removeItem("authToken");
@@ -218,8 +228,12 @@ const authSlice = createSlice({
         state.user = action.payload.user;
         // Lưu user vào localStorage
         localStorage.setItem("user", JSON.stringify(action.payload.user));
-        // Lưu token (dùng user.id làm token tạm, nên implement JWT sau)
-        localStorage.setItem("authToken", `user_${action.payload.user.id}`);
+        // QW-141: Lưu Bearer token thật do server (AuthController) cấp và lưu trong bảng auth_tokens
+        if (action.payload.token) {
+          localStorage.setItem("authToken", action.payload.token);
+        } else {
+          localStorage.removeItem("authToken");
+        }
       })
       .addCase(loginUserAsync.rejected, (state, action) => {
         state.loading = false;
@@ -235,7 +249,11 @@ const authSlice = createSlice({
         if (action.payload?.user) {
           state.user = action.payload.user;
           localStorage.setItem("user", JSON.stringify(action.payload.user));
-          localStorage.setItem("authToken", `user_${action.payload.user.id}`);
+          if (action.payload.token) {
+            localStorage.setItem("authToken", action.payload.token);
+          } else {
+            localStorage.removeItem("authToken");
+          }
         }
       })
       .addCase(registerUserAsync.rejected, (state, action) => {
@@ -277,7 +295,7 @@ const authSlice = createSlice({
         localStorage.setItem("user", JSON.stringify(action.payload.user));
       })
       .addCase(fetchUserAsync.rejected, (state, action) => {
-        if (action.payload?.status === 404) {
+        if (action.payload?.status === 401 || action.payload?.status === 404) {
           state.user = null;
           localStorage.removeItem("user");
           localStorage.removeItem("authToken");

@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/RoomModel.php');
 
 enableCORS();
@@ -44,10 +45,8 @@ class RoomController {
     }
 
     private function assertAuthorized() {
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được thêm/sửa/xóa/tải ảnh phòng tập
+        requireRole($this->conn, ['admin']);
     }
 
     private function normalizeEquipments($equipments) {
@@ -106,8 +105,6 @@ class RoomController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        $this->assertAuthorized();
-
         try {
             $rooms = $this->roomModel->getAll();
             $roomIds = array_column($rooms, 'id');
@@ -126,7 +123,6 @@ class RoomController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        $this->assertAuthorized();
         $roomId = $_GET['roomId'] ?? null;
         if (!$roomId) {
             sendJsonResponse(['success' => false, 'message' => 'Room ID không được để trống'], 400);

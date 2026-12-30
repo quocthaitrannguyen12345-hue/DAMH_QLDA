@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/WarehouseModel.php');
 
 enableCORS();
@@ -51,10 +52,8 @@ class WarehouseController {
     }
 
     private function assertAuthorized() {
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Toàn bộ API quản lý kho dụng cụ chỉ dành cho admin
+        requireRole($this->conn, ['admin']);
     }
 
     private function getAll() {
