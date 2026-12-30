@@ -62,7 +62,7 @@ export default function HealthOnboardingModal() {
       return;
     }
 
-    const token = localStorage.getItem("authToken") || `user_${user.id}`;
+    const token = localStorage.getItem("authToken") || "";
     const res = await dispatch(
       updateUserAsync({
         userId: user.id,

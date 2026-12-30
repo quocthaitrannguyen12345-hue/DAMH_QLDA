@@ -1,3 +1,10 @@
+# Đảm bảo Apache truyền header Authorization sang PHP (QW-141)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
 # Chặn truy cập trực tiếp qua trình duyệt vào tệp cấu hình nhạy cảm & log trên VPS
 <FilesMatch "^(\.env(\..*)?|composer\.(json|lock)|\.htaccess)$">
   <IfModule mod_authz_core.c>

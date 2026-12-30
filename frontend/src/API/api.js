@@ -53,6 +53,18 @@ api.interceptors.request.use((config) => {
   if (config.url && MODULE_ROUTE_MAP[config.url]) {
     config.url = MODULE_ROUTE_MAP[config.url];
   }
+  // QW-141: Tự động gắn Bearer token thật từ localStorage cho mọi request API (Admin, HLV, User)
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("authToken");
+    if (token) {
+      config.headers = config.headers || {};
+      const existingAuth =
+        config.headers.Authorization || config.headers.authorization || "";
+      if (!existingAuth || existingAuth === "Bearer temp-token") {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    }
+  }
   return config;
 });
 

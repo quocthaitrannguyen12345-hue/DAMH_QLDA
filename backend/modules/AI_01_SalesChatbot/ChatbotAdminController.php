@@ -11,6 +11,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/ChatbotFaqModel.php');
 require_once(__DIR__ . '/ChatbotConversationModel.php');
 
@@ -22,6 +23,9 @@ $conn = $database->connect();
 if (!$conn) {
     sendJsonResponse(['success' => false, 'message' => 'Không thể kết nối cơ sở dữ liệu'], 500);
 }
+
+// QW-141: Toàn bộ API quản trị Chatbot AI chỉ dành cho admin
+requireRole($conn, ['admin']);
 
 // Đảm bảo các bảng FAQ, Hội thoại và Cấu hình đã tồn tại
 $faqModel = new ChatbotFaqModel($conn);

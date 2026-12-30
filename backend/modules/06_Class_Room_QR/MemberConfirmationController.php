@@ -2,15 +2,18 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/MemberConfirmationModel.php');
 
 enableCORS();
 
 class MemberConfirmationController {
+    private $conn;
     private $model;
 
     public function __construct() {
         $database = new Database();
+        $this->conn = $database->connect();
         $this->model = new MemberConfirmationModel($database);
     }
 
@@ -32,10 +35,8 @@ class MemberConfirmationController {
     }
 
     private function assertAuthorized() {
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được xác nhận QR thành viên & xem lịch sử hoạt động
+        requireRole($this->conn, ['admin']);
     }
 
     private function confirm() {

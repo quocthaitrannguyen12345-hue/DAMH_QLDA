@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/CategoryModel.php');
 require_once(__DIR__ . '/ProductModel.php');
 
@@ -56,12 +57,6 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
-
         try {
             $categories = $this->categoryModel->getAll();
             
@@ -85,12 +80,6 @@ class CategoryController {
     private function getById() {
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
-        }
-
-        // Kiểm tra authorization header
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
         $categoryId = $_GET['categoryId'] ?? null;
@@ -127,11 +116,8 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được thêm danh mục
+        requireRole($this->conn, ['admin']);
 
         // Lấy dữ liệu từ JSON body
         $input = getJsonInput();
@@ -181,11 +167,8 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được sửa danh mục
+        requireRole($this->conn, ['admin']);
 
         // Lấy dữ liệu từ JSON body
         $input = getJsonInput();
@@ -245,11 +228,8 @@ class CategoryController {
             sendJsonResponse(['success' => false, 'message' => 'Method not allowed'], 405);
         }
 
-        // Kiểm tra authorization header
-        $authHeader = getallheaders()['Authorization'] ?? null;
-        if (!$authHeader || !preg_match('/Bearer\s+(.+)/', $authHeader)) {
-            sendJsonResponse(['success' => false, 'message' => 'Unauthorized'], 401);
-        }
+        // QW-141: Chỉ admin mới được xóa danh mục
+        requireRole($this->conn, ['admin']);
 
         // Lấy dữ liệu từ JSON body
         $input = getJsonInput();

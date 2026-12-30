@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/../../config/mail_helper.php');
 require_once(__DIR__ . '/../02_User/UserModel.php');
 require_once(__DIR__ . '/../05_Service_Membership/ServiceModel.php');
@@ -27,10 +28,23 @@ class AuthController {
                 return $this->forgotPassword($input);
             case 'resetPassword':
                 return $this->resetPassword($input);
+            case 'logout':
+                return $this->logout();
             case 'login':
             default:
                 return $this->login($input);
         }
+    }
+
+    public function logout() {
+        $token = extractBearerToken();
+        if ($token !== null) {
+            revokeAuthToken($this->conn, $token);
+        }
+        sendJsonResponse([
+            'success' => true,
+            'message' => 'Đã đăng xuất thành công'
+        ], 200);
     }
 
     // Hàm đăng nhập (hỗ trợ cả Email hoặc Username)
@@ -84,10 +98,14 @@ class AuthController {
         if (!isset($user['role'])) {
             $user['role'] = 'user';
         }
-        
+
+        // QW-141: Tạo token ngẫu nhiên lưu vào bảng auth_tokens và trả về client
+        $token = createAuthToken($this->conn, (int)$user['id']);
+
         sendJsonResponse([
             'success' => true,
             'message' => 'Đăng nhập thành công, đang chuyển hướng...',
+            'token' => $token,
             'user' => $user
         ], 200);
     }

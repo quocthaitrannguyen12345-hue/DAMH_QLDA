@@ -3,6 +3,7 @@ header("Content-Type: application/json; charset=UTF-8");
 
 require_once __DIR__ . '/../../config/cors.php';
 require_once __DIR__ . "/../../config/database.php";
+require_once __DIR__ . "/../../config/auth.php";
 require_once __DIR__ . "/StatisticsModel.php";
 
 enableCORS();
@@ -15,6 +16,9 @@ if (!$db) {
     echo json_encode(["error" => "Database connection failed"]);
     exit;
 }
+
+// QW-141: Toàn bộ API thống kê chỉ dành cho admin
+requireRole($db, ['admin']);
 
 $stats = new StatisticsModel($db);
 $method = $_SERVER['REQUEST_METHOD'];

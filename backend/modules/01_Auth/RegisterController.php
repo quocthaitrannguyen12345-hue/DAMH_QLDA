@@ -2,6 +2,7 @@
 
 require_once(__DIR__ . '/../../config/cors.php');
 require_once(__DIR__ . '/../../config/database.php');
+require_once(__DIR__ . '/../../config/auth.php');
 require_once(__DIR__ . '/../02_User/UserModel.php');
 
 enableCORS();
@@ -82,9 +83,11 @@ class RegisterController {
             if ($createdUser) {
                 unset($createdUser['password']);
             }
+            $token = createAuthToken($this->conn, $newUserId);
             sendJsonResponse([
                 'success' => true,
                 'message' => 'Đăng ký tài khoản hội viên thành công!',
+                'token' => $token,
                 'user' => $createdUser,
             ], 201);
         } catch (PDOException $e) {
